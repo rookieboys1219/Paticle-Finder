@@ -1,7 +1,7 @@
 {
   "name": "paticle-finder",
   "productName": "Paticle Finder",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "Paticle 전용 브라우저 - 모든 사이트를 Paticle 과 함께",
   "main": "main.js",
   "author": "Breaks Ideas Corp.",
@@ -77,9 +77,9 @@
       }
     ],
     "appx": {
-      "identityName": "PLACEHOLDER.PaticleFinder",
-      "publisher": "CN=PLACEHOLDER",
-      "publisherDisplayName": "rookieboys1219",
+      "identityName": "Paticle.PaticleFinder",
+      "publisher": "CN=E23D9B10-553C-4E29-BADE-BBBB89344B08",
+      "publisherDisplayName": "Paticle",
       "applicationId": "PaticleFinder",
       "displayName": "Paticle Finder",
       "backgroundColor": "transparent",
