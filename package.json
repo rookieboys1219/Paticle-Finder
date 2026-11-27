@@ -1,7 +1,7 @@
 {
   "name": "paticle-finder",
   "productName": "Paticle Finder",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Paticle Finder — Paticle 브라우저",
   "main": "main.js",
   "author": "Breaks Ideas Corp.",
@@ -70,10 +70,9 @@
     },
     "publish": [
       {
-        "provider": "github",
-        "owner": "rookieboys1219",
-        "repo": "Paticle-Finder",
-        "releaseType": "release"
+        "provider": "generic",
+        "url": "https://github.com/rookieboys1219/Paticle-Finder/releases/latest/download",
+        "channel": "latest"
       }
     ]
   },

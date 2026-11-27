@@ -932,6 +932,15 @@ function toggleBookmark(W, t) {
  * 설치된 Finder 만: 켤 때와 4시간마다 새 버전을 확인해서 조용히 받아 두고,
  * 다 받으면 주소창 옆에 "업데이트" 단추를 띄운다. 누르거나 Finder 를 끄면 새 버전으로 바뀐다. */
 const UPD = { state: 'idle', version: '', percent: 0, manual: false };
+// 업데이트 기록: 무엇 때문에 실패했는지 사용자도 볼 수 있게 파일로 남긴다 (최근 200줄)
+function updLog(line) {
+  try {
+    const f = path.join(app.getPath('userData'), 'update-log.txt');
+    let old = ''; try { old = fs.readFileSync(f, 'utf8'); } catch (e) {}
+    const lines = (old + new Date().toISOString() + ' v' + app.getVersion() + ' ' + line + '\n').split('\n').slice(-200);
+    fs.writeFileSync(f, lines.join('\n'));
+  } catch (e) {}
+}
 function updBroadcast() { for (const W of wins.values()) send(W, 'update', { state: UPD.state, version: UPD.version, percent: UPD.percent }); }
 function updToast(msg) { for (const W of wins.values()) send(W, 'toast', msg); }
 function setupUpdates() {
@@ -944,7 +953,15 @@ function setupUpdates() {
   autoUpdater.on('download-progress', p => { UPD.percent = Math.round(p.percent || 0); updBroadcast(); });
   autoUpdater.on('update-not-available', () => { UPD.state = 'idle'; updBroadcast(); if (UPD.manual) updToast('지금 최신 버전(' + app.getVersion() + ')이에요.'); UPD.manual = false; });
   autoUpdater.on('update-downloaded', info => { UPD.state = 'ready'; UPD.version = info.version; UPD.manual = false; updBroadcast(); updToast('새 버전 ' + info.version + ' 이 준비됐어요. 주소창 옆 "업데이트"를 누르면 바로 바뀌어요.'); });
-  autoUpdater.on('error', err => { if (UPD.state !== 'ready') { UPD.state = 'idle'; updBroadcast(); } if (UPD.manual) updToast('업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.'); UPD.manual = false; });
+  autoUpdater.on('error', err => {
+    const msg = String(err && (err.message || err) || '').split('\n')[0].slice(0, 300), code = (err && err.code) || '';
+    updLog('오류 ' + code + ' ' + msg);
+    if (UPD.state !== 'ready') { UPD.state = 'idle'; updBroadcast(); }
+    if (UPD.manual) updToast('업데이트를 확인하지 못했어요' + (code ? ' (' + code + ')' : '') + '. 잠시 뒤 다시 해 보거나, 메뉴 → 업데이트 기록 보기를 확인해 주세요.');
+    UPD.manual = false;
+  });
+  autoUpdater.on('update-available', info => updLog('새 버전 발견 ' + info.version));
+  autoUpdater.on('update-not-available', info => updLog('최신 버전 ' + (info && info.version)));
   setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 8000);
   setInterval(() => { if (UPD.state !== 'ready') autoUpdater.checkForUpdates().catch(() => {}); }, 4 * 60 * 60 * 1000);
 }
@@ -1012,6 +1029,7 @@ ipcMain.on('finder:menu', (e, pos) => {
     { label: '설정', accelerator: 'CmdOrCtrl+,', click: () => openInternal(W, 'settings') },
     { label: '개발자 도구', accelerator: 'F12', click: () => wc && wc.toggleDevTools() },
     { label: UPD.state === 'ready' ? '업데이트하고 다시 시작 (' + UPD.version + ')' : '업데이트 확인', click: () => UPD.state === 'ready' ? installUpdate() : checkUpdatesNow(W) },
+    { label: '업데이트 기록 보기', click: () => shell.openPath(path.join(app.getPath('userData'), 'update-log.txt')).then(r => { if (r) send(W, 'toast', '아직 업데이트 기록이 없어요.'); }) },
     { label: 'Paticle Finder 정보', click: () => dialog.showMessageBox(W.win, { type: 'info', title: 'Paticle Finder', message: 'Paticle Finder ' + app.getVersion(), detail: 'Breaks Ideas Corp.\n크롬 엔진 ' + process.versions.chrome + ' · Electron ' + process.versions.electron, buttons: ['확인'] }) },
   ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || TOP) });
 });
