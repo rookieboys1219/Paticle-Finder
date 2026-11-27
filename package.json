@@ -2,7 +2,7 @@
   "name": "paticle-finder",
   "productName": "Paticle Finder",
   "version": "0.4.3",
-  "description": "Paticle Finder — Paticle 브라우저",
+  "description": "Paticle 전용 브라우저 - 모든 사이트를 Paticle 과 함께",
   "main": "main.js",
   "author": "Breaks Ideas Corp.",
   "license": "UNLICENSED",
@@ -36,7 +36,8 @@
       "newtab.html"
     ],
     "directories": {
-      "output": "dist"
+      "output": "dist",
+      "buildResources": "build"
     },
     "win": {
       "target": [
@@ -74,7 +75,22 @@
         "url": "https://github.com/rookieboys1219/Paticle-Finder/releases/latest/download",
         "channel": "latest"
       }
-    ]
+    ],
+    "appx": {
+      "identityName": "PLACEHOLDER.PaticleFinder",
+      "publisher": "CN=PLACEHOLDER",
+      "publisherDisplayName": "rookieboys1219",
+      "applicationId": "PaticleFinder",
+      "displayName": "Paticle Finder",
+      "backgroundColor": "transparent",
+      "languages": [
+        "ko-KR",
+        "en-US"
+      ],
+      "customExtensionsPath": "appx-extensions.xml",
+      "artifactName": "PaticleFinder-Store-${version}.${ext}",
+      "minVersion": "10.0.17763.0"
+    }
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

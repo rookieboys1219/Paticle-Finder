@@ -380,7 +380,7 @@ function openInternal(W, name) {
 // 기본 브라우저: 설치할 때 윈도우에 'Paticle Finder' 를 브라우저로 등록해 두고(installer.nsh), 고르는 건 윈도우 설정에서 사용자가 한다
 function defaultBrowserState() {
   return new Promise(res => {
-    if (process.platform !== 'win32') return res('unknown');
+    if (process.platform !== 'win32' || process.windowsStore) return res('unknown');
     execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice', '/v', 'ProgId'], { windowsHide: true, timeout: 4000 }, (err, out) => {
       if (err) return res('unknown');
       res(/PaticleFinderURL/i.test(String(out)) ? 'yes' : 'no');
@@ -389,6 +389,7 @@ function defaultBrowserState() {
 }
 function openDefaultAppsSettings() {
   if (process.platform !== 'win32') return;
+  if (process.windowsStore) { shell.openExternal('ms-settings:defaultapps').catch(() => {}); return; }
   shell.openExternal('ms-settings:defaultapps?registeredAppUser=' + encodeURIComponent('Paticle Finder')).catch(() => shell.openExternal('ms-settings:defaultapps').catch(() => {}));
 }
 // 안쪽 화면에서 오는 요청만 받는다 (보낸 곳이 finder:// 의 맨 바깥 화면인지 확인)
@@ -944,7 +945,7 @@ function updLog(line) {
 function updBroadcast() { for (const W of wins.values()) send(W, 'update', { state: UPD.state, version: UPD.version, percent: UPD.percent }); }
 function updToast(msg) { for (const W of wins.values()) send(W, 'toast', msg); }
 function setupUpdates() {
-  if (!autoUpdater || !app.isPackaged) return;
+  if (!autoUpdater || !app.isPackaged || process.windowsStore) return;   // Microsoft Store 판은 Store 가 업데이트한다
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
@@ -966,6 +967,7 @@ function setupUpdates() {
   setInterval(() => { if (UPD.state !== 'ready') autoUpdater.checkForUpdates().catch(() => {}); }, 4 * 60 * 60 * 1000);
 }
 function checkUpdatesNow(W) {
+  if (process.windowsStore) { send(W, 'toast', 'Microsoft Store 에서 설치한 Finder 는 Store 가 자동으로 업데이트해요.'); return; }
   if (!autoUpdater || !app.isPackaged) { send(W, 'toast', '설치한 Finder 에서만 업데이트를 확인할 수 있어요. (지금은 npm start 로 실행 중)'); return; }
   if (UPD.state === 'ready') { send(W, 'toast', '새 버전 ' + UPD.version + ' 이 이미 준비돼 있어요.'); return; }
   if (UPD.state === 'downloading') { send(W, 'toast', '새 버전을 받는 중이에요. (' + UPD.percent + '%)'); return; }

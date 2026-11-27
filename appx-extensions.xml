@@ -1,0 +1,19 @@
+          <uap:Extension Category="windows.protocol">
+            <uap:Protocol Name="http">
+              <uap:DisplayName>Paticle Finder</uap:DisplayName>
+            </uap:Protocol>
+          </uap:Extension>
+          <uap:Extension Category="windows.protocol">
+            <uap:Protocol Name="https">
+              <uap:DisplayName>Paticle Finder</uap:DisplayName>
+            </uap:Protocol>
+          </uap:Extension>
+          <uap:Extension Category="windows.fileTypeAssociation">
+            <uap:FileTypeAssociation Name="html">
+              <uap:DisplayName>HTML 문서</uap:DisplayName>
+              <uap:SupportedFileTypes>
+                <uap:FileType>.html</uap:FileType>
+                <uap:FileType>.htm</uap:FileType>
+              </uap:SupportedFileTypes>
+            </uap:FileTypeAssociation>
+          </uap:Extension>
