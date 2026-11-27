@@ -2,7 +2,7 @@
 // 겉 화면(탭·주소창)은 ui.html, 탭 안의 웹 페이지는 탭마다 따로 만든 WebContentsView(크롬 엔진)에 그린다.
 // 보안: 웹 페이지에는 Node 기능을 주지 않고(nodeIntegration 끔), 겉 화면과 분리(contextIsolation)하고, 샌드박스를 켠다.
 'use strict';
-const { app, BaseWindow, WebContentsView, ipcMain, Menu, clipboard, dialog, shell, session, nativeTheme, screen, protocol, net, safeStorage } = require('electron');
+const { app, BaseWindow, WebContentsView, ipcMain, Menu, clipboard, dialog, shell, session, nativeTheme, screen, protocol, net, safeStorage, nativeImage } = require('electron');
 const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 // Finder 안쪽 화면(설정·방문 기록·북마크)은 finder:// 주소로 연다
@@ -33,7 +33,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 /* ---------------- 북마크 · 방문 기록 (시크릿 창은 남기지 않는다) ---------------- */
 const DATA_FILE = () => path.join(app.getPath('userData'), 'finder-data.json');
 const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, adKr: true, newtab: 'finder' };
-let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [] }, saveT = 0;
+let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {} }, saveT = 0;
 function loadDB() {
   try {
     const j = JSON.parse(fs.readFileSync(DATA_FILE(), 'utf8'));
@@ -42,6 +42,7 @@ function loadDB() {
     DB.downloads = Array.isArray(j.downloads) ? j.downloads.slice(0, 100) : [];
     if (j.perms && typeof j.perms === 'object') DB.perms = j.perms;
     if (Array.isArray(j.ntHide)) DB.ntHide = j.ntHide.slice(-200);
+    if (j.icons && typeof j.icons === 'object') for (const [h, v] of Object.entries(j.icons)) if (v && typeof v.d === 'string' && /^data:image\//.test(v.d)) DB.icons[h] = { d: v.d, t: +v.t || 0 };
     if (Array.isArray(j.pw)) DB.pw = j.pw.filter(x => x && typeof x.origin === 'string' && typeof x.enc === 'string').slice(0, 2000);
     if (Array.isArray(j.pwNever)) DB.pwNever = j.pwNever.slice(0, 500);
     if (j.settings && typeof j.settings === 'object') DB.settings = cleanSettings({ ...DEF_SETTINGS, ...j.settings });
@@ -67,6 +68,41 @@ function saveDB(now) {
 const isWeb = u => /^https?:\/\//i.test(u || '');
 const isRestorable = u => isWeb(u) || /^finder:\/\/(settings|history|bookmarks|newtab)\//i.test(u || '');
 const isBookmarked = u => DB.bookmarks.some(b => b.url === u);
+/* ---------------- 사이트 아이콘 (새 탭의 자주 가는 사이트·북마크용) ----------------
+   페이지가 알려 준 아이콘을 받아 64px 그림(data: URL)으로 이 PC에만 저장한다. 새 탭 화면은 바깥 주소를 불러오지 않는다.
+   시크릿 창에서는 저장하지 않고, 방문 기록을 지우면 같이 지운다. */
+const ICON_TTL = 7 * 864e5, iconBusy = new Set();
+const iconHost = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.hostname.replace(/^www\./, '') : ''; } catch (e) { return ''; } };
+async function saveIcon(host, iconUrl) {
+  if (!host || !/^https?:\/\//i.test(iconUrl || '') || iconBusy.has(host)) return false;
+  const old = DB.icons[host]; if (old && Date.now() - old.t < ICON_TTL) return true;
+  iconBusy.add(host);
+  try {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
+    const r = await session.fromPartition('persist:finder').fetch(iconUrl, { signal: ac.signal, redirect: 'follow' });
+    clearTimeout(to);
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!r.ok || (type && !/^image\//.test(type) && type !== 'application/octet-stream')) return false;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length || buf.length > 400 * 1024) return false;
+    let d = '';
+    let img = nativeImage.createFromBuffer(buf);
+    if (!img.isEmpty()) { const z = img.getSize(); if (z.width < 8) return false; if (z.width > 64) img = img.resize({ width: 64, height: Math.round(64 * z.height / z.width) || 64, quality: 'best' }); d = img.toDataURL(); }
+    else if (buf.length <= 64 * 1024 && /^image\/(svg\+xml|x-icon|vnd\.microsoft\.icon|png|gif|webp)$/.test(type)) d = 'data:' + type + ';base64,' + buf.toString('base64');
+    if (!d) return false;
+    DB.icons[host] = { d, t: Date.now() };
+    const keys = Object.keys(DB.icons); if (keys.length > 300) keys.sort((a, b) => DB.icons[a].t - DB.icons[b].t).slice(0, keys.length - 300).forEach(k => delete DB.icons[k]);
+    saveDB(); return true;
+  } catch (e) { return false; }
+  finally { iconBusy.delete(host); }
+}
+/** 아이콘이 없는 사이트는 그 사이트의 기본 아이콘 주소로 한 번 받아 본다 (다음에 새 탭을 열 때 보인다) */
+const iconTried = new Set();
+function fetchMissingIcon(origin) {
+  const host = iconHost(origin); if (!host || DB.icons[host] || iconTried.has(host)) return;
+  iconTried.add(host);
+  saveIcon(host, origin.replace(/\/$/, '') + '/apple-touch-icon.png').then(ok => { if (!ok) return saveIcon(host, origin.replace(/\/$/, '') + '/favicon.ico'); });
+}
 function addHistory(url, title) {
   if (!isWeb(url)) return;
   const last = DB.history[0];
@@ -433,7 +469,7 @@ intHandle('history-delete', (T, urls) => { const set = new Set(Array.isArray(url
 intHandle('history-clear', async T => {
   const r = await dialog.showMessageBox(T.W.win, { type: 'warning', buttons: ['지우기', '취소'], defaultId: 1, cancelId: 1, title: '방문 기록 지우기', message: '방문 기록을 모두 지울까요?', detail: '쿠키·로그인은 그대로 남아요. 되돌릴 수 없어요.' });
   if (r.response !== 0) return false;
-  DB.history = []; saveDB(); return true;
+  DB.history = []; DB.icons = {}; saveDB(); return true;
 });
 intHandle('bookmarks', () => DB.bookmarks.slice());
 intHandle('bookmark-save', (T, url, title) => {
@@ -469,8 +505,11 @@ intHandle('newtab', () => {
     c.n++; if (!c.title && h.title && u.pathname === '/') c.title = h.title;
     cnt.set(host, c);
   }
-  const tiles = [...cnt.values()].sort((a, b) => b.n - a.n).slice(0, 8).map(c => ({ url: c.url, host: c.host, title: c.title || c.host }));
-  return { tiles, bookmarks: DB.bookmarks.slice(0, 8), engine: (ENGINES[DB.settings.search] || ENGINES.paticle).name };
+  const ic = h => (DB.icons[h] && DB.icons[h].d) || '';
+  const tiles = [...cnt.values()].sort((a, b) => b.n - a.n).slice(0, 8).map(c => ({ url: c.url, host: c.host, title: c.title || c.host, icon: ic(c.host) }));
+  const bookmarks = DB.bookmarks.slice(0, 8).map(b => ({ ...b, icon: ic(iconHost(b.url)) }));
+  tiles.concat(bookmarks).forEach(x => { if (!x.icon) { try { fetchMissingIcon(new URL(x.url).origin); } catch (e) {} } });
+  return { tiles, bookmarks, engine: (ENGINES[DB.settings.search] || ENGINES.paticle).name };
 });
 intHandle('nt-hide', (T, host) => { DB.ntHide = (DB.ntHide || []).filter(h => h !== host).concat(String(host || '').slice(0, 200)).slice(-200); saveDB(); return true; });
 intHandle('go', (T, text) => { const u = toUrl(String(text || '').slice(0, 2000)); if (!T.t) return false; loadUrl(T.t, u); return true; });
@@ -663,7 +702,8 @@ function newTab(W, url, activate = true, afterId = 0, o = {}) {
   const push = () => sendTabs(W);
 
   wc.on('page-title-updated', (_e, title) => { t.title = title; if (!W.incognito && DB.history[0] && DB.history[0].url === t.url) { DB.history[0].title = title; saveDB(); } push(); });
-  wc.on('page-favicon-updated', (_e, favs) => { t.favicon = (favs || []).find(f => /^https?:|^data:image\//.test(f)) || ''; push(); });
+  wc.on('page-favicon-updated', (_e, favs) => { t.favicon = (favs || []).find(f => /^https?:|^data:image\//.test(f)) || ''; push();
+    if (!W.incognito && /^https?:/.test(t.favicon)) saveIcon(iconHost(wc.getURL()), t.favicon); });
   wc.on('did-start-loading', () => { t.loading = true; t.crashed = false; push(); });
   wc.on('did-stop-loading', () => { t.loading = false; push(); });
   wc.on('did-start-navigation', ev => { try { if (ev.isMainFrame && !ev.isSameDocument) t.blocked = 0; } catch (e) {} });
@@ -1013,7 +1053,7 @@ ipcMain.on('finder:menu', (e, pos) => {
     { label: '북마크 관리', accelerator: 'CmdOrCtrl+Shift+O', click: () => openInternal(W, 'bookmarks') },
     { label: '방문 기록', accelerator: 'CmdOrCtrl+H', enabled: !W.incognito, click: () => openInternal(W, 'history') },
     { label: '최근 방문', enabled: !W.incognito, submenu: (DB.history.length ? DB.history.slice(0, 25).map(h => ({ label: short(h.title || h.url), click: () => newTab(W, h.url, true) })) : [{ label: '방문 기록이 없어요', enabled: false }])
-        .concat([{ type: 'separator' }, { label: '방문 기록 모두 지우기', enabled: DB.history.length > 0, click: () => { DB.history = []; saveDB(); send(W, 'toast', '방문 기록을 지웠어요.'); } }]) },
+        .concat([{ type: 'separator' }, { label: '방문 기록 모두 지우기', enabled: DB.history.length > 0, click: () => { DB.history = []; DB.icons = {}; saveDB(); send(W, 'toast', '방문 기록을 지웠어요.'); } }]) },
     { type: 'separator' },
     { label: `확대/축소 (${z}%)`, submenu: [{ label: '확대', accelerator: 'CmdOrCtrl+=', click: () => zoom(0.1) }, { label: '축소', accelerator: 'CmdOrCtrl+-', click: () => zoom(-0.1) }, { label: '원래 크기', accelerator: 'CmdOrCtrl+0', click: () => zoom(0) }] },
     { label: '페이지에서 찾기', accelerator: 'CmdOrCtrl+F', click: () => { send(W, 'find-open'); W.ui.webContents.focus(); } },
@@ -1085,7 +1125,7 @@ ipcMain.on('finder:clear-data', e => { const W = winOf(e); if (W) clearData(W); 
 async function clearData(W) {
   const r = await dialog.showMessageBox(W.win, { type: 'warning', buttons: ['지우기', '취소'], defaultId: 1, cancelId: 1, title: '인터넷 사용 기록 삭제', message: '방문 기록·쿠키·로그인·캐시·사이트 데이터를 모두 지울까요?', detail: '모든 사이트에서 로그아웃돼요. 되돌릴 수 없어요.' });
   if (r.response !== 0) return;
-  DB.history = []; saveDB();
+  DB.history = []; DB.icons = {}; saveDB();
   const ses = session.fromPartition(W.partition);
   await ses.clearStorageData(); await ses.clearCache();
   send(W, 'toast', '인터넷 사용 기록을 지웠어요.');

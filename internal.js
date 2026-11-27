@@ -136,10 +136,12 @@ async function drawPerms() {
 async function newtabPage() {
   const d = await call('newtab');
   $('#ntq').placeholder = d.engine + ' 검색 또는 주소 입력';
-  const tile = (u, title, h, rm) => `<a class="tile" href="${esc(u)}" title="${esc(title)}"><span class="lt">${esc((h || '?').charAt(0).toUpperCase())}</span><b>${esc(title)}</b>${rm ? `<button class="tx" data-hide="${esc(h)}" title="숨기기">${IC.x}</button>` : ''}</a>`;
-  $('#tiles').innerHTML = d.tiles.map(t => tile(t.url, t.title.length > 24 ? t.host : t.title, t.host, true)).join('');
+  // 사이트 아이콘은 Finder 가 저장해 둔 그림(data:)만 쓴다. 없으면 첫 글자
+  const ico = (h, icon) => /^data:image\//.test(icon || '') ? `<span class="lt fav"><img src="${esc(icon)}" alt=""></span>` : `<span class="lt">${esc((h || '?').charAt(0).toUpperCase())}</span>`;
+  const tile = (u, title, h, rm, icon) => `<a class="tile" href="${esc(u)}" title="${esc(title)}">${ico(h, icon)}<b>${esc(title)}</b>${rm ? `<button class="tx" data-hide="${esc(h)}" title="숨기기">${IC.x}</button>` : ''}</a>`;
+  $('#tiles').innerHTML = d.tiles.map(t => tile(t.url, t.title.length > 24 ? t.host : t.title, t.host, true, t.icon)).join('');
   $('#tiles-h').hidden = !d.tiles.length;
-  $('#bms').innerHTML = d.bookmarks.map(b => tile(b.url, b.title || host(b.url), host(b.url), false)).join('');
+  $('#bms').innerHTML = d.bookmarks.map(b => tile(b.url, b.title || host(b.url), host(b.url), false, b.icon)).join('');
   $('#bm-h').hidden = !d.bookmarks.length;
 }
 function newtabWire() {
