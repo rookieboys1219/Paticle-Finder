@@ -54,3 +54,24 @@ jobs:
           gh release upload "v$V" "dist/PaticleFinder-Setup.exe" "dist/PaticleFinder-Setup.exe.blockmap" "dist/latest.yml" --clobber
           gh release edit "v$V" --draft=false --latest
           echo "완료: v$V 공개"
+
+      # ---- Microsoft Store 용 패키지 (실패해도 위의 설치 파일 · Release 에는 영향 없음) ----
+      - name: Microsoft Store 용 그림 만들기
+        continue-on-error: true
+        run: |
+          pip install pillow
+          python make-appx-assets.py
+
+      - name: Microsoft Store 용 패키지(.appx) 만들기
+        continue-on-error: true
+        run: npx electron-builder --win appx --publish never
+
+      - name: Store 용 패키지를 내려받을 수 있게 저장 (이 실행 화면 맨 아래 Artifacts)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: PaticleFinder-Store
+          path: |
+            dist/*.appx
+            dist/*.msix
+          if-no-files-found: error
