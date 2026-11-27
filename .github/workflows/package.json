@@ -1,0 +1,85 @@
+{
+  "name": "paticle-finder",
+  "productName": "Paticle Finder",
+  "version": "0.4.2",
+  "description": "Paticle Finder — Paticle 브라우저",
+  "main": "main.js",
+  "author": "Breaks Ideas Corp.",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.paticle.finder",
+    "productName": "Paticle Finder",
+    "files": [
+      "main.js",
+      "preload.js",
+      "ui.html",
+      "ui.css",
+      "ui.js",
+      "finder-icon.png",
+      "finder-icon.ico",
+      "package.json",
+      "internal-preload.js",
+      "internal.css",
+      "internal.js",
+      "settings.html",
+      "history.html",
+      "bookmarks.html",
+      "newtab.html"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "finder-icon.ico",
+      "artifactName": "PaticleFinder-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Paticle Finder",
+      "uninstallDisplayName": "Paticle Finder",
+      "installerIcon": "finder-icon.ico",
+      "uninstallerIcon": "finder-icon.ico",
+      "installerLanguages": [
+        "ko_KR"
+      ],
+      "language": "1042",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "installer.nsh"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "rookieboys1219",
+        "repo": "Paticle-Finder",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "@mozilla/readability": "^0.6.0"
+  }
+}
