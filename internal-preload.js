@@ -6,9 +6,24 @@ const { contextBridge, ipcRenderer } = require('electron');
 if (location.protocol === 'finder:') {
   const CH = ['state', 'set', 'pick-dl-dir', 'ad-on', 'ad-allow-remove', 'ad-refresh', 'clear-data', 'default-browser', 'check-update',
     'history', 'history-delete', 'history-clear', 'bookmarks', 'bookmark-save', 'bookmark-delete', 'bookmark-move', 'open',
-    'newtab', 'nt-hide', 'go', 'perms', 'perm-set', 'perm-reset', 'passwords', 'pw-reveal', 'pw-delete', 'pw-never-remove'];
+    'newtab', 'nt-hide', 'go', 'perms', 'perm-set', 'perm-reset', 'passwords', 'pw-reveal', 'pw-delete', 'pw-never-remove', 'sync-state', 'sync-set', 'sync-now'];
   contextBridge.exposeInMainWorld('finderInt', {
     call: (ch, ...a) => CH.includes(ch) ? ipcRenderer.invoke('fi:' + ch, ...a) : Promise.reject(new Error('unknown')),
+    onIcons: fn => { if (typeof fn === 'function') ipcRenderer.on('fi-ev:icons', () => fn()); },
+  });
+}
+
+/* ---------------- Paticle 계정 동기화 다리 (https://paticle.com 맨 바깥 화면에서만) ----------------
+ * Paticle 웹이 자기 로그인으로 서버와 주고받고, Finder 는 합친 결과만 돌려준다. 토큰은 Finder 로 넘어오지 않는다.
+ * 메인 프로세스도 요청한 화면이 paticle.com 인지 다시 확인하고, 설정에서 동기화를 켠 경우에만 응답한다. */
+if (location.origin === 'https://paticle.com' && window === window.top) {
+  const runs = [];
+  ipcRenderer.on('fs:run', () => runs.forEach(f => { try { f(); } catch (e) {} }));
+  contextBridge.exposeInMainWorld('PaticleFinderSync', {
+    state: () => ipcRenderer.invoke('fs:state'),
+    merge: (remote, info) => ipcRenderer.invoke('fs:merge', remote == null ? null : JSON.parse(JSON.stringify(remote)), { email: String(info && info.email || '') }),
+    report: r => ipcRenderer.send('fs:report', { ok: !!(r && r.ok), reason: String(r && r.reason || ''), msg: String(r && r.msg || '').slice(0, 200) }),
+    onRun: fn => { if (typeof fn === 'function' && runs.length < 4) runs.push(fn); },
   });
 }
 

@@ -47,6 +47,12 @@ async function settingsPage() {
     <label class="opt"><input type="radio" name="newtab" value="home" ${S.newtab === 'home' ? 'checked' : ''}><span class="tx"><b>홈 화면과 같게</b></span></label>
   </div>
 
+  <h2>탭 절전</h2>
+  <div class="card">
+    <div class="row"><span class="tx"><b>오래 안 본 탭 잠재우기</b><small>잠든 탭은 메모리를 거의 쓰지 않아요. 누르면 그 주소를 다시 열어요. 소리가 나는 탭과 보고 있는 탭은 잠재우지 않아요.</small></span>
+      <select id="sleep">${[[0, '끄기'], [15, '15분 뒤'], [30, '30분 뒤'], [60, '1시간 뒤'], [120, '2시간 뒤']].map(([v, n]) => `<option value="${v}" ${+S.sleep === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+  </div>
+
   <h2>검색</h2>
   <div class="card"><div class="row"><span class="tx"><b>주소창에서 쓸 검색 엔진</b><small>주소가 아닌 말을 입력하면 이 검색 엔진으로 찾아요.</small></span>
     <select id="search">${Object.entries(st.engines).map(([k, n]) => `<option value="${k}" ${S.search === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div></div>
@@ -77,6 +83,9 @@ async function settingsPage() {
   <div class="card"><div class="row"><span class="tx"><b>Paticle Finder 를 기본 브라우저로</b><small>다른 프로그램에서 링크를 누르면 Finder 로 열려요. 윈도우 설정 화면에서 'Paticle Finder' 를 골라 주세요.</small></span>
     ${st.defaultBrowser === 'yes' ? '<span class="badge ok">기본 브라우저예요</span>' : `<button class="btn pri" id="defb" ${st.platform !== 'win32' ? 'disabled' : ''}>기본 브라우저로 설정</button>`}</div></div>
 
+  <h2>Paticle 계정 동기화</h2>
+  <div class="card" id="synccard"></div>
+
   <h2>개인 정보</h2>
   <div class="card"><div class="row"><span class="tx"><b>인터넷 사용 기록 삭제</b><small>방문 기록 · 쿠키 · 로그인 · 캐시를 모두 지워요.</small></span><button class="btn danger" id="clear">삭제</button></div></div>
 
@@ -85,7 +94,7 @@ async function settingsPage() {
 
   const set = (k, v) => call('set', k, v).then(() => toast('저장했어요.'));
   V.querySelectorAll('input[name=newtab]').forEach(r => r.addEventListener('change', () => set('newtab', r.value)));
-  drawPasswords(); drawPerms();
+  drawPasswords(); drawPerms(); drawSync();
   V.querySelectorAll('input[name=startup]').forEach(r => r.addEventListener('change', () => set('startup', r.value)));
   V.querySelectorAll('input[name=home]').forEach(r => r.addEventListener('change', () => { if (r.value === '') { $('#homeurl').value = ''; set('home', ''); } else $('#homeurl').focus(); }));
   $('#homesave').addEventListener('click', () => {
@@ -94,6 +103,7 @@ async function settingsPage() {
     call('set', 'home', v).then(s => { $('#homeurl').value = s.home; V.querySelector(`input[name=home][value="${s.home ? 'custom' : ''}"]`).checked = true; toast(s.home ? '홈 화면 주소를 저장했어요.' : 'Paticle 홈으로 돌아갔어요.'); });
   });
   $('#search').addEventListener('change', e => set('search', e.target.value));
+  $('#sleep').addEventListener('change', e => set('sleep', +e.target.value));
   $('#dlpick').addEventListener('click', () => call('pick-dl-dir').then(() => settingsPage()));
   const r = $('#dlreset'); if (r) r.addEventListener('click', () => call('set', 'dlDir', '').then(() => settingsPage()));
   $('#dlask').addEventListener('change', e => set('dlAsk', e.target.checked));
@@ -122,6 +132,17 @@ async function drawPasswords() {
     const d2 = e.target.closest('[data-pwdel]'); if (d2) { await call('pw-delete', d2.dataset.pwdel); toast('비밀번호를 지웠어요.'); drawPasswords(); return; }
     const n = e.target.closest('[data-never]'); if (n) { await call('pw-never-remove', n.dataset.never); drawPasswords(); }
   };
+}
+async function drawSync() {
+  const c = $('#synccard'); if (!c) return;
+  const st = await call('sync-state');
+  const sw = (id, on) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><i></i></label>`;
+  const when = st.last ? new Date(st.last).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const err = st.err === 'login' ? 'Paticle에 로그인되어 있지 않아요. Finder에서 paticle.com을 열고 로그인해 주세요. (게스트는 동기화할 수 없어요)' : st.err;
+  c.innerHTML = `<div class="row"><span class="tx"><b>북마크와 설정 동기화</b><small>Finder에서 로그인한 Paticle 계정으로 북마크, 설정, 광고 차단 예외 사이트를 다른 PC의 Finder와 맞춰요. 방문 기록과 비밀번호는 올리지 않아요.</small></span>${sw('syncon', st.on)}</div>
+    ${st.on ? `<div class="row"><span class="tx"><b>${st.account ? esc(st.account) : '계정 확인 전'}</b><small>${st.busy ? '동기화하는 중…' : err ? esc(err) : when ? '마지막 동기화: ' + esc(when) : '아직 동기화하지 않았어요.'}</small></span><button class="btn" id="syncnow">지금 동기화</button></div>` : ''}`;
+  $('#syncon').addEventListener('change', async e => { await call('sync-set', e.target.checked); toast(e.target.checked ? '동기화를 켰어요. 잠시 뒤 맞춰져요.' : '동기화를 껐어요. 서버에 올린 내용은 그대로 남아 있어요.'); drawSync(); });
+  const n = $('#syncnow'); if (n) n.addEventListener('click', async () => { await call('sync-now'); toast('동기화를 시작했어요.'); setTimeout(drawSync, 600); setTimeout(drawSync, 6000); });
 }
 async function drawPerms() {
   const c = $('#permcard'); if (!c) return;
@@ -227,7 +248,7 @@ if (API) {
   if (PAGE === 'settings') settingsPage();
   else if (PAGE === 'history') { historyWire(); historyPage(); }
   else if (PAGE === 'bookmarks') { bookmarksWire(); bookmarksPage(); }
-  else if (PAGE === 'newtab') { newtabWire(); newtabPage(); }
+  else if (PAGE === 'newtab') { newtabWire(); newtabPage(); try { window.finderInt.onIcons(() => newtabPage()); } catch (e) {} }
   // 다른 창에서 바뀐 내용이 있으면 화면으로 돌아올 때 새로 그린다
   window.addEventListener('focus', () => { if (PAGE === 'history') historyPage(true); else if (PAGE === 'bookmarks' && !EDIT) bookmarksPage(true); });
 }

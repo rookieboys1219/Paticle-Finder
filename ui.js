@@ -42,21 +42,42 @@ function secureIcon(t) {
 }
 
 /* ---------- 그리기 ---------- */
+let renaming = 0;
 function drawTabs() {
+  if (renaming) return;   // 그룹 이름을 고치는 중에는 탭 줄을 다시 그리지 않는다
   const box = $('tabs');
   const pins = S.tabs.filter(t => t.pinned).length;
-  const w = box.parentElement.clientWidth - 146 - 80 - pins * 44;
-  const each = S.tabs.length - pins ? w / (S.tabs.length - pins) : 220;
+  const G = new Map((S.groups || []).map(g => [g.id, g]));
+  const folded = t => { const g = t.group && G.get(t.group); return !!(g && g.collapsed); };
+  const open = S.tabs.filter(t => !t.pinned && !folded(t)).length;
+  const w = box.parentElement.clientWidth - 146 - 80 - pins * 44 - G.size * 56;
+  const each = open ? w / open : 220;
+  let prevG = 0;
   box.innerHTML = S.tabs.map(t => {
+    // 그룹이 시작되는 자리에 그룹 이름표를 넣는다. 접힌 그룹의 탭은 숨긴다
+    let chip = '';
+    if (t.group && t.group !== prevG && G.get(t.group)) {
+      const g = G.get(t.group), n = S.tabs.filter(x => x.group === g.id).length;
+      chip = `<div class="grp gk-${esc(g.color)}${g.collapsed ? ' fold' : ''}${g.name ? '' : ' noname'}" data-gid="${g.id}" title="${esc((g.name || '이름 없는 그룹') + ' · 탭 ' + n + '개 · 누르면 ' + (g.collapsed ? '펼치기' : '접기'))}"><span class="gn">${esc(g.name)}</span>${g.collapsed ? `<span class="gc">${n}</span>` : ''}</div>`;
+    }
+    prevG = t.group || 0;
+    if (folded(t)) return chip;
+    const gs = t.group && G.get(t.group) ? ` g gk-${esc(G.get(t.group).color)}` : '';   // 겉 화면은 인라인 style 을 막아 두어서 색은 클래스로
+    return chip + tabHTML(t, each, gs);
+  }).join('');
+  box.querySelectorAll('.tab img').forEach(i => i.addEventListener('error', () => { i.replaceWith(Object.assign(document.createElement('span'), { className: 'dot' })); }));
+}
+function tabHTML(t, each, gs) {
+  {
     const fav = t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}" alt="" draggable="false">` : '<span class="dot"></span>';
     const title = t.error ? '페이지를 열 수 없음' : (t.title || shown(t.url) || '새 탭');
-    if (t.pinned) return `<div class="tab pin${t.id === S.active ? ' on' : ''}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(title)}"><span class="fav">${fav}</span>${t.muted ? '<span class="pm">' + IC.mute + '</span>' : ''}</div>`;
-    return `<div class="tab${t.id === S.active ? ' on' : ''}${each < 92 ? ' narrow' : ''}${t.split ? ' sp' : ''}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(title)}">
+    const tip = title + (t.sleeping ? ' (잠자는 탭 · 누르면 다시 열려요)' : '');
+    if (t.pinned) return `<div class="tab pin${t.id === S.active ? ' on' : ''}${t.sleeping ? ' zz' : ''}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(tip)}"><span class="fav">${fav}</span>${t.muted ? '<span class="pm">' + IC.mute + '</span>' : ''}</div>`;
+    return `<div class="tab${t.id === S.active ? ' on' : ''}${each < 92 ? ' narrow' : ''}${t.split ? ' sp' : ''}${t.sleeping ? ' zz' : ''}${gs}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(tip)}">
       <span class="fav">${fav}</span><span class="tt">${esc(title)}</span>
       ${t.audible || t.muted ? `<button class="snd" data-mute="${t.id}" title="${t.muted ? '소리 켜기' : '소리 끄기'}" aria-label="${t.muted ? '소리 켜기' : '소리 끄기'}">${t.muted ? IC.mute : IC.snd}</button>` : ''}
       <button class="x" data-close="${t.id}" title="탭 닫기 (Ctrl+W)" aria-label="탭 닫기">${IC.x}</button></div>`;
-  }).join('');
-  box.querySelectorAll('.tab img').forEach(i => i.addEventListener('error', () => { i.replaceWith(Object.assign(document.createElement('span'), { className: 'dot' })); }));
+  }
 }
 function drawBar() {
   const t = cur();
@@ -93,7 +114,27 @@ $('tabs').addEventListener('mousedown', e => {
   if (e.button === 1) { e.preventDefault(); F.send('close-tab', +tab.dataset.id); return; }   // 가운데 클릭: 닫기
   if (e.button === 0 && !e.target.closest('button')) F.send('activate', +tab.dataset.id);
 });
+/* 그룹 이름표: 누르면 접기/펴기, 오른쪽 클릭은 그룹 메뉴, 두 번 누르면 이름 바꾸기 */
+let gClickT = 0;
+$('tabs').addEventListener('click', e => {
+  const g = e.target.closest('.grp'); if (!g || e.target.closest('input')) return;
+  clearTimeout(gClickT); gClickT = setTimeout(() => F.send('group', { act: 'toggle', gid: +g.dataset.gid }), 220);
+});
+$('tabs').addEventListener('dblclick', e => { const g = e.target.closest('.grp'); if (!g) return; clearTimeout(gClickT); const G = (S.groups || []).find(x => x.id === +g.dataset.gid); renameGroup(+g.dataset.gid, G ? G.name : ''); });
+function renameGroup(gid, name) {
+  const g = document.querySelector(`.grp[data-gid="${gid}"]`); if (!g) return;
+  g.classList.remove('noname');
+  g.innerHTML = '<input class="gin" maxlength="40" spellcheck="false" placeholder="그룹 이름" aria-label="그룹 이름">';
+  const i = g.querySelector('input'); i.value = name || ''; editing = true; renaming = gid; i.focus(); i.select();
+  let done = false;
+  const fin = ok => { if (done) return; done = true; editing = false; renaming = 0; if (ok) F.send('group', { act: 'rename', gid, name: i.value }); drawTabs(); };
+  i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') fin(true); else if (e.key === 'Escape') fin(false); });
+  i.addEventListener('blur', () => fin(true));
+  i.addEventListener('mousedown', e => e.stopPropagation());
+}
+F.on('group-rename', d => { if (d) renameGroup(+d.gid, d.name); });
 $('tabs').addEventListener('contextmenu', e => {
+  const gc = e.target.closest('.grp'); if (gc) { e.preventDefault(); F.send('group', { act: 'menu', gid: +gc.dataset.gid, x: e.clientX, y: e.clientY }); return; }
   const tab = e.target.closest('.tab'); if (!tab) return;
   e.preventDefault(); F.send('tab-menu', { id: +tab.dataset.id, x: e.clientX, y: e.clientY });
 });
@@ -113,7 +154,13 @@ $('tabs').addEventListener('drop', e => {
   const r = t.getBoundingClientRect(); let to = ids.indexOf(+t.dataset.id); if (e.clientX >= r.left + r.width / 2) to++;
   F.send('move-tab', { id: dragId, to }); dragId = 0;
 });
-$('tabs').addEventListener('dragend', () => { dragId = 0; document.querySelectorAll('.tab').forEach(x => x.classList.remove('drop-l', 'drop-r')); });
+$('tabs').addEventListener('dragend', e => {
+  // 탭 줄 밖(아래쪽이나 창 바깥)에 놓으면 새 창으로 빼기 · 다른 창 탭 줄 위면 그 창으로
+  if (dragId && e.dataTransfer && e.dataTransfer.dropEffect === 'none') {
+    const out = e.clientY > 60 || e.clientY < -10 || e.clientX < -10 || e.clientX > innerWidth + 10;
+    if (out && (e.screenX || e.screenY)) F.send('tab-detach', { id: dragId, x: e.screenX, y: e.screenY });
+  }
+  dragId = 0; document.querySelectorAll('.tab').forEach(x => x.classList.remove('drop-l', 'drop-r')); });
 $('newtab').addEventListener('click', () => F.send('new-tab'));
 $('strip').addEventListener('dblclick', e => { if (e.target.classList.contains('drag')) F.send('new-tab'); });
 

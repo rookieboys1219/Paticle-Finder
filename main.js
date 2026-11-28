@@ -2,7 +2,8 @@
 // 겉 화면(탭·주소창)은 ui.html, 탭 안의 웹 페이지는 탭마다 따로 만든 WebContentsView(크롬 엔진)에 그린다.
 // 보안: 웹 페이지에는 Node 기능을 주지 않고(nodeIntegration 끔), 겉 화면과 분리(contextIsolation)하고, 샌드박스를 켠다.
 'use strict';
-const { app, BaseWindow, WebContentsView, ipcMain, Menu, clipboard, dialog, shell, session, nativeTheme, screen, protocol, net, safeStorage, nativeImage } = require('electron');
+const electronMod = require('electron');
+const { app, BaseWindow, WebContentsView, ipcMain, Menu, clipboard, dialog, shell, session, nativeTheme, screen, protocol, net, safeStorage, nativeImage, webContents } = require('electron');
 const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 // Finder 안쪽 화면(설정·방문 기록·북마크)은 finder:// 주소로 연다
@@ -32,8 +33,8 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 /* ---------------- 북마크 · 방문 기록 (시크릿 창은 남기지 않는다) ---------------- */
 const DATA_FILE = () => path.join(app.getPath('userData'), 'finder-data.json');
-const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, adKr: true, newtab: 'finder' };
-let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {} }, saveT = 0;
+const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, adKr: true, newtab: 'finder', sleep: 30 };
+let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {}, bmDel: [], setT: 0, sync: { on: false, last: 0, account: '', err: '' } }, saveT = 0;
 function loadDB() {
   try {
     const j = JSON.parse(fs.readFileSync(DATA_FILE(), 'utf8'));
@@ -42,11 +43,14 @@ function loadDB() {
     DB.downloads = Array.isArray(j.downloads) ? j.downloads.slice(0, 100) : [];
     if (j.perms && typeof j.perms === 'object') DB.perms = j.perms;
     if (Array.isArray(j.ntHide)) DB.ntHide = j.ntHide.slice(-200);
+    if (Array.isArray(j.bmDel)) DB.bmDel = j.bmDel.filter(x => x && typeof x.url === 'string').slice(-500);
+    DB.setT = +j.setT || 0;
+    if (j.sync && typeof j.sync === 'object') DB.sync = { on: !!j.sync.on, last: +j.sync.last || 0, account: String(j.sync.account || '').slice(0, 200), err: '' };
     if (j.icons && typeof j.icons === 'object') for (const [h, v] of Object.entries(j.icons)) if (v && typeof v.d === 'string' && /^data:image\//.test(v.d)) DB.icons[h] = { d: v.d, t: +v.t || 0 };
     if (Array.isArray(j.pw)) DB.pw = j.pw.filter(x => x && typeof x.origin === 'string' && typeof x.enc === 'string').slice(0, 2000);
     if (Array.isArray(j.pwNever)) DB.pwNever = j.pwNever.slice(0, 500);
     if (j.settings && typeof j.settings === 'object') DB.settings = cleanSettings({ ...DEF_SETTINGS, ...j.settings });
-    if (j.ad && typeof j.ad === 'object') DB.ad = { on: j.ad.on !== false, allow: Array.isArray(j.ad.allow) ? j.ad.allow.filter(x => typeof x === 'string').slice(0, 500) : [] };
+    if (j.ad && typeof j.ad === 'object') DB.ad = { on: j.ad.on !== false, allow: Array.isArray(j.ad.allow) ? j.ad.allow.filter(x => typeof x === 'string').slice(0, 500) : [], t: +j.ad.t || 0 };
   } catch (e) {}
 }
 function cleanSettings(x) {
@@ -58,6 +62,7 @@ function cleanSettings(x) {
     dlAsk: !!x.dlAsk,
     adKr: x.adKr !== false,
     newtab: x.newtab === 'home' ? 'home' : 'finder',
+    sleep: [0, 15, 30, 60, 120].includes(+x.sleep) ? +x.sleep : 30,
   };
 }
 function saveDB(now) {
@@ -101,7 +106,13 @@ const iconTried = new Set();
 function fetchMissingIcon(origin) {
   const host = iconHost(origin); if (!host || DB.icons[host] || iconTried.has(host)) return;
   iconTried.add(host);
-  saveIcon(host, origin.replace(/\/$/, '') + '/apple-touch-icon.png').then(ok => { if (!ok) return saveIcon(host, origin.replace(/\/$/, '') + '/favicon.ico'); });
+  saveIcon(host, origin.replace(/\/$/, '') + '/apple-touch-icon.png').then(ok => ok || saveIcon(host, origin.replace(/\/$/, '') + '/favicon.ico')).then(ok => { if (ok) iconsChanged(); });
+}
+/** 열려 있는 새 탭 화면에 아이콘이 새로 생겼다고 알려 다시 그리게 한다 (조금 모아서 한 번) */
+let iconsT = 0;
+function iconsChanged() {
+  clearTimeout(iconsT);
+  iconsT = setTimeout(() => { for (const w of webContents.getAllWebContents()) { try { if (!w.isDestroyed() && /^finder:\/\/newtab\//i.test(w.getURL())) w.send('fi-ev:icons'); } catch (e) {} } }, 400);
 }
 function addHistory(url, title) {
   if (!isWeb(url)) return;
@@ -127,7 +138,8 @@ function sessionSnapshot() {
   return { v: 1, windows: [...wins.values()].filter(W => !W.incognito && !W.win.isDestroyed()).map(W => ({
     bounds: W.win.getNormalBounds(), max: W.win.isMaximized(),
     active: Math.max(0, W.order.indexOf(W.active)),
-    tabs: W.order.map(id => { const t = W.tabs.get(id); return { url: t.lazy || t.url, title: t.title || '', pinned: !!t.pinned }; }),
+    tabs: W.order.map(id => { const t = W.tabs.get(id); return { url: t.lazy || t.url, title: t.title || '', pinned: !!t.pinned, g: t.group || 0 }; }),
+    groups: [...W.groups.values()].map(g => ({ id: g.id, name: g.name, color: g.color, collapsed: !!g.collapsed })),
   })).map(w => { const ok = w.tabs.map(x => isRestorable(x.url)); const act = w.tabs[w.active]; w.tabs = w.tabs.filter((x, i) => ok[i]); w.active = Math.max(0, w.tabs.indexOf(act)); return w; }).filter(w => w.tabs.length) };
 }
 function saveSession(now) {
@@ -206,7 +218,7 @@ function adToggleSite(W, t) {
   const i = DB.ad.allow.indexOf(h);
   if (i >= 0) { DB.ad.allow.splice(i, 1); send(W, 'toast', h + ' 에서 광고·추적 차단을 다시 켰어요.'); }
   else { DB.ad.allow.push(h); send(W, 'toast', h + ' 에서는 광고·추적을 차단하지 않아요.'); }
-  saveDB(); t.view.webContents.reload();
+  DB.ad.t = Date.now(); saveDB(); syncSoon(); t.view.webContents.reload();
 }
 function adToggleAll(W) {
   DB.ad.on = !DB.ad.on; saveDB();
@@ -445,7 +457,7 @@ intHandle('state', async () => ({
 intHandle('set', (T, key, value) => {
   const before = DB.settings.adKr;
   if (!(key in DEF_SETTINGS)) return DB.settings;
-  DB.settings = cleanSettings({ ...DB.settings, [key]: value }); saveDB();
+  DB.settings = cleanSettings({ ...DB.settings, [key]: value }); DB.setT = Date.now(); saveDB(); syncSoon();
   if (key === 'adKr' && before !== DB.settings.adKr) rebuildAdblock();
   return DB.settings;
 });
@@ -455,7 +467,7 @@ intHandle('pick-dl-dir', async T => {
   DB.settings = cleanSettings({ ...DB.settings, dlDir: r.filePaths[0] }); saveDB(); return DB.settings;
 });
 intHandle('ad-on', (T, on) => { DB.ad.on = !!on; saveDB(); for (const X of wins.values()) sendTabs(X); return DB.ad.on; });
-intHandle('ad-allow-remove', (T, host) => { DB.ad.allow = DB.ad.allow.filter(h => h !== host); saveDB(); return DB.ad.allow.slice(); });
+intHandle('ad-allow-remove', (T, host) => { DB.ad.allow = DB.ad.allow.filter(h => h !== host); DB.ad.t = Date.now(); saveDB(); syncSoon(); return DB.ad.allow.slice(); });
 intHandle('ad-refresh', async () => { try { const lib = require('@ghostery/adblocker-electron'); adEngine = await buildAdEngine(lib, true); return true; } catch (e) { return false; } });
 intHandle('clear-data', T => clearData(T.W));
 intHandle('default-browser', () => { openDefaultAppsSettings(); return true; });
@@ -474,9 +486,9 @@ intHandle('history-clear', async T => {
 intHandle('bookmarks', () => DB.bookmarks.slice());
 intHandle('bookmark-save', (T, url, title) => {
   const b = DB.bookmarks.find(x => x.url === url); if (!b) return false;
-  b.title = String(title || '').trim().slice(0, 300) || b.title; saveDB(); for (const X of wins.values()) sendTabs(X); return true;
+  b.title = String(title || '').trim().slice(0, 300) || b.title; b.ts = Date.now(); saveDB(); syncSoon(); for (const X of wins.values()) sendTabs(X); return true;
 });
-intHandle('bookmark-delete', (T, url) => { DB.bookmarks = DB.bookmarks.filter(x => x.url !== url); saveDB(); for (const X of wins.values()) sendTabs(X); return true; });
+intHandle('bookmark-delete', (T, url) => { DB.bookmarks = DB.bookmarks.filter(x => x.url !== url); bmTomb(url); saveDB(); syncSoon(); for (const X of wins.values()) sendTabs(X); return true; });
 intHandle('bookmark-move', (T, url, dir) => {
   const i = DB.bookmarks.findIndex(x => x.url === url), j = i + (dir < 0 ? -1 : 1);
   if (i < 0 || j < 0 || j >= DB.bookmarks.length) return false;
@@ -538,7 +550,7 @@ function toUrl(input) {
 function createWindow(opts = {}) {
   const incognito = !!opts.incognito;
   if (!incognito) sessFrozen = false;
-  const fb = fitBounds(opts.restore && opts.restore.bounds) || {};
+  const fb = fitBounds(opts.restore && opts.restore.bounds) || fitBounds(opts.bounds) || {};
   const win = new BaseWindow({
     width: fb.width || 1280, height: fb.height || 820, x: fb.x, y: fb.y, minWidth: 520, minHeight: 360,
     title: incognito ? 'Paticle Finder (시크릿)' : 'Paticle Finder',
@@ -562,8 +574,10 @@ function createWindow(opts = {}) {
     partition: incognito ? 'finder-incognito-' + (++INCOG_N) : PARTITION,
     tabs: new Map(), order: [], active: 0, seq: 0, closed: [], overlay: false,
     shown: new Set(), split: null, side: null,
+    groups: new Map(), gseq: 0,
   };
-  wins.set(win.id, W);
+  const WID = win.id;   // 창이 닫힌 뒤에는 win.id 를 읽으면 오류가 나므로 미리 기억해 둔다
+  wins.set(WID, W);
   setupSession(session.fromPartition(W.partition));
 
   const layout = () => {
@@ -599,7 +613,8 @@ function createWindow(opts = {}) {
   win.on('closed', () => {
     for (const t of W.tabs.values()) { try { t.view.webContents.close(); } catch (e) {} }
     if (W.side) { try { W.side.view.webContents.close(); } catch (e) {} }
-    wins.delete(win.id);
+    try { if (!ui.webContents.isDestroyed()) ui.webContents.close(); } catch (e) {}   // 겉 화면도 같이 정리 (창만 닫히고 남아 있지 않게)
+    wins.delete(WID);
     if (W.incognito && ![...wins.values()].some(X => X.incognito)) { DB.downloads = DB.downloads.filter(d => !d.incog); }
     saveSession();
   });
@@ -609,10 +624,14 @@ function createWindow(opts = {}) {
     const R = opts.restore;
     if (R && R.tabs && R.tabs.length) {
       const act = Math.min(Math.max(0, R.active | 0), R.tabs.length - 1);
-      const made = R.tabs.map((x, i) => newTab(W, x.url, false, 0, { lazy: i !== act, title: x.title, pinned: !!x.pinned }));
+      const gmap = new Map();
+      for (const g of (Array.isArray(R.groups) ? R.groups : [])) { if (!g || !g.id) continue; const gid = ++W.gseq; gmap.set(g.id, gid); W.groups.set(gid, { id: gid, name: String(g.name || '').slice(0, 40), color: GCOLORS.some(c => c.k === g.color) ? g.color : 'blue', collapsed: !!g.collapsed }); }
+      const made = R.tabs.map((x, i) => newTab(W, x.url, false, 0, { lazy: i !== act, title: x.title, pinned: !!x.pinned, group: gmap.get(x.g) || 0 }));
+      cleanGroups(W);
       activateTab(W, made[act].id);
       if (opts.url) newTab(W, opts.url, true);
-    } else newTab(W, opts.url || homeUrl(), true);
+    } else if (opts.adopt) attachTab(W, opts.adopt);
+    else newTab(W, opts.url || homeUrl(), true);
   });
   ui.webContents.on('before-input-event', (e, input) => onKey(W, e, input, null));
   layout();
@@ -683,34 +702,29 @@ function findWinByContents(wc) {
 }
 
 /* ---------------- 탭 ---------------- */
-function newTab(W, url, activate = true, afterId = 0, o = {}) {
-  const id = ++W.seq;
+/** 탭의 웹 화면(WebContentsView)을 만들고 이벤트를 붙인다. 탭 절전에서 깨울 때도 새로 만든다 */
+function makeView(t) {
+  const W = t.W;
   const view = new WebContentsView({
     webPreferences: { partition: W.partition, preload: path.join(__dirname, 'internal-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, safeDialogs: true, spellcheck: true },
   });
   view.setBackgroundColor('#ffffff');
-  const t = { id, view, title: o.title || '새 탭', url: url, favicon: '', loading: !o.lazy, crashed: false, pinned: !!o.pinned, blocked: 0, lazy: o.lazy ? url : null };
-  W.tabs.set(id, t);
-  const pc = W.order.filter(x => W.tabs.get(x).pinned).length;
-  let at = afterId ? W.order.indexOf(afterId) + 1 : W.order.length;
-  if (at <= 0) at = W.order.length;
-  at = t.pinned ? Math.min(at, pc) : Math.max(at, pc);
-  W.order.splice(at, 0, id);
+  t.view = view;
   const wc = view.webContents;
   // 웹 페이지가 '창 끌기 영역(-webkit-app-region: drag)'을 써도 Finder 창 끌기로 바뀌어 클릭이 먹히지 않는 일이 없게 막는다
   wc.on('dom-ready', () => { wc.insertCSS('*,*::before,*::after{-webkit-app-region:no-drag!important}', { cssOrigin: 'user' }).catch(() => {}); });
-  const push = () => sendTabs(W);
+  const push = () => sendTabs(t.W);
 
-  wc.on('page-title-updated', (_e, title) => { t.title = title; if (!W.incognito && DB.history[0] && DB.history[0].url === t.url) { DB.history[0].title = title; saveDB(); } push(); });
+  wc.on('page-title-updated', (_e, title) => { t.title = title; if (!t.W.incognito && DB.history[0] && DB.history[0].url === t.url) { DB.history[0].title = title; saveDB(); } push(); });
   wc.on('page-favicon-updated', (_e, favs) => { t.favicon = (favs || []).find(f => /^https?:|^data:image\//.test(f)) || ''; push();
-    if (!W.incognito && /^https?:/.test(t.favicon)) saveIcon(iconHost(wc.getURL()), t.favicon); });
+    if (!t.W.incognito && /^https?:/.test(t.favicon)) saveIcon(iconHost(wc.getURL()), t.favicon); });
   wc.on('did-start-loading', () => { t.loading = true; t.crashed = false; push(); });
   wc.on('did-stop-loading', () => { t.loading = false; push(); });
   wc.on('did-start-navigation', ev => { try { if (ev.isMainFrame && !ev.isSameDocument) t.blocked = 0; } catch (e) {} });
   wc.on('did-navigate', (_e, u) => {
     if (String(u).startsWith(READER_PREFIX)) { t.readerOn = true; t.url = t.readerSrc || t.url; push(); return; }
     t.readerOn = false;
-    if (String(u).startsWith(ERR_PREFIX)) return; t.url = u; t.favicon = t.favicon && sameHost(t.favicon, u) ? t.favicon : ''; if (!W.incognito) addHistory(u, ''); push(); });
+    if (String(u).startsWith(ERR_PREFIX)) return; t.url = u; t.favicon = t.favicon && sameHost(t.favicon, u) ? t.favicon : ''; if (!t.W.incognito) addHistory(u, ''); push(); });
   wc.on('did-navigate-in-page', (_e, u, main) => { if (main) { t.url = u; push(); } });
   wc.on('did-fail-load', (_e, code, desc, u, main) => {
     if (!main || code === -3 || String(u).startsWith(ERR_PREFIX)) return;   // -3: 사용자가 멈춤
@@ -718,36 +732,49 @@ function newTab(W, url, activate = true, afterId = 0, o = {}) {
     wc.loadURL(errorPage(code, desc, u)).catch(() => {});
   });
   wc.on('render-process-gone', (_e, d) => { t.crashed = true; t.loading = false; t.error = { code: 'CRASH', desc: d.reason }; push(); });
-  wc.on('before-input-event', (e, input) => onKey(W, e, input, t));
-  wc.on('focus', () => { if (W.active !== id && W.split && (W.split.a === id || W.split.b === id)) { W.active = id; sendTabs(W); } });
-  wc.on('context-menu', (_e, p) => contextMenu(W, t, p));
-  wc.on('found-in-page', (_e, r) => send(W, 'find-result', { id, active: r.activeMatchOrdinal, total: r.matches }));
+  wc.on('before-input-event', (e, input) => onKey(t.W, e, input, t));
+  wc.on('focus', () => { if (t.W.active !== t.id && t.W.split && (t.W.split.a === t.id || t.W.split.b === t.id)) { t.W.active = t.id; sendTabs(t.W); } });
+  wc.on('context-menu', (_e, p) => contextMenu(t.W, t, p));
+  wc.on('found-in-page', (_e, r) => send(t.W, 'find-result', { id: t.id, active: r.activeMatchOrdinal, total: r.matches }));
   // 새 창으로 여는 링크(target=_blank, window.open)는 새 탭으로
   wc.setWindowOpenHandler(({ url: u, disposition }) => {
     // 사이트가 크기를 정해 여는 작은 창(로그인·결제 팝업)은 진짜 작은 창으로 연다. 끝나면 사이트가 스스로 닫는다
     if (disposition === 'new-window' && (/^https?:/i.test(u) || u === 'about:blank')) {
       return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 700, parent: undefined, autoHideMenuBar: true, icon: path.join(__dirname, 'finder-icon.png'),
-        webPreferences: { partition: W.partition, contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false } } };
+        webPreferences: { partition: t.W.partition, contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false } } };
     }
-    if (/^https?:/i.test(u)) newTab(W, u, disposition !== 'background-tab', id);
-    else openExternal(W, u);
+    if (/^https?:/i.test(u)) newTab(t.W, u, disposition !== 'background-tab', t.id);
+    else openExternal(t.W, u);
     return { action: 'deny' };
   });
   wc.on('did-create-window', child => {
     child.setMenuBarVisibility(false);
-    child.webContents.setWindowOpenHandler(({ url: u2 }) => { if (/^https?:/i.test(u2)) newTab(W, u2, true, id); return { action: 'deny' }; });
-    child.webContents.on('will-navigate', (e, u2) => { if (!/^(https?|about|data|blob):/i.test(u2)) { e.preventDefault(); openExternal(W, u2); } });
+    child.webContents.setWindowOpenHandler(({ url: u2 }) => { if (/^https?:/i.test(u2)) newTab(t.W, u2, true, t.id); return { action: 'deny' }; });
+    child.webContents.on('will-navigate', (e, u2) => { if (!/^(https?|about|data|blob):/i.test(u2)) { e.preventDefault(); openExternal(t.W, u2); } });
   });
   // http(s) 가 아닌 주소(mailto:, tel:, 앱 실행 주소)는 물어보고 운영체제에 넘긴다
   wc.on('will-navigate', (e, u) => {
     if (/^finder:/i.test(u)) { if (!/^finder:/i.test(wc.getURL())) e.preventDefault(); return; }   // 웹 페이지가 Finder 안쪽 화면으로 가지 못하게
-    if (!/^(https?|about|data|blob|file|view-source):/i.test(u)) { e.preventDefault(); openExternal(W, u); }
+    if (!/^(https?|about|data|blob|file|view-source):/i.test(u)) { e.preventDefault(); openExternal(t.W, u); }
   });
   wc.on('will-frame-navigate', e => { try { if (!e.isMainFrame && /^finder:/i.test(e.url)) e.preventDefault(); } catch (x) {} });
 
+}
+function newTab(W, url, activate = true, afterId = 0, o = {}) {
+  const id = ++W.seq;
+  const t = { id, view: null, title: o.title || '새 탭', url: url, favicon: '', loading: !o.lazy, crashed: false, pinned: !!o.pinned, blocked: 0, lazy: o.lazy ? url : null, W };   // t.W: 이 탭이 있는 창 (탭을 다른 창으로 옮기면 바뀐다)
+  makeView(t);
+  W.tabs.set(id, t);
+  const pc = W.order.filter(x => W.tabs.get(x).pinned).length;
+  let at = afterId ? W.order.indexOf(afterId) + 1 : W.order.length;
+  if (at <= 0) at = W.order.length;
+  at = t.pinned ? Math.min(at, pc) : Math.max(at, pc);
+  W.order.splice(at, 0, id);
+  if (o.group && W.groups.has(o.group)) t.group = o.group;
+  else if (afterId && !t.pinned) { const p = W.tabs.get(afterId); if (p && p.group && W.order[at - 1] === afterId) t.group = p.group; }   // 그룹 안의 탭에서 연 탭은 같은 그룹으로
   { const m = /^finder:\/\/(\w+)/i.exec(url || ''); if (m && INTERNAL_TITLE[m[1]]) t.title = INTERNAL_TITLE[m[1]]; }
   if (!o.lazy) loadUrl(t, url);
-  if (activate) activateTab(W, id); else push();
+  if (activate) activateTab(W, id); else sendTabs(W);
   return t;
 }
 function sameHost(a, b) { try { return new URL(a).hostname.replace(/^www\./, '').endsWith(new URL(b).hostname.replace(/^www\./, '').split('.').slice(-2).join('.')); } catch (e) { return false; } }
@@ -776,15 +803,16 @@ function visibleTabs(W) {
 }
 function splitWith(W, id) {
   if (!W.tabs.has(id) || id === W.active) return;
-  const b = W.tabs.get(id); if (b.lazy) { const u = b.lazy; b.lazy = null; b.loading = true; loadUrl(b, u); }
+  const b = W.tabs.get(id); if (b.lazy) { const u = b.lazy; b.lazy = null; b.sleeping = false; b.loading = true; loadUrl(b, u); }
   W.split = { a: W.active, b: id };
   W.layout(); sendTabs(W);
 }
 function endSplit(W) { if (!W.split) return; W.split = null; W.layout(); sendTabs(W); }
 function activateTab(W, id) {
   const t = W.tabs.get(id); if (!t) return;
-  W.active = id;
-  if (t.lazy) { const u = t.lazy; t.lazy = null; t.loading = true; loadUrl(t, u); }
+  W.active = id; t.seen = Date.now();
+  { const g = t.group && W.groups.get(t.group); if (g && g.collapsed) g.collapsed = false; }
+  if (t.lazy) { const u = t.lazy; t.lazy = null; t.sleeping = false; t.loading = true; loadUrl(t, u); }
   W.layout();
   if (!t.error) t.view.webContents.focus();
   sendTabs(W);
@@ -794,12 +822,12 @@ function closeTab(W, id) {
   const t = W.tabs.get(id); if (!t) return;
   const i = W.order.indexOf(id);
   W.order.splice(i, 1);
-  W.tabs.delete(id);
+  W.tabs.delete(id); cleanGroups(W);
   if (!W.incognito && isWeb(t.url)) { W.closed.push({ url: t.url, at: i }); if (W.closed.length > 25) W.closed.shift(); }
   if (W.split && (W.split.a === id || W.split.b === id)) W.split = null;
   if (W.shown.has(t.view)) { try { W.win.contentView.removeChildView(t.view); } catch (e) {} W.shown.delete(t.view); }
   try { t.view.webContents.close(); } catch (e) {}
-  if (!W.order.length) { W.win.close(); return; }
+  if (!W.order.length) { if (!W.win.isDestroyed()) W.win.close(); return; }
   if (W.active === id) activateTab(W, W.order[Math.min(i, W.order.length - 1)]);
   else sendTabs(W);
 }
@@ -811,12 +839,13 @@ function moveTab(W, id, to) {
   to = Math.max(0, Math.min(to, W.order.length));
   to = t.pinned ? Math.min(to, pc) : Math.max(to, pc);
   W.order.splice(to, 0, id);
+  regroupAfterMove(W, t);
   sendTabs(W);
 }
 function setPinned(W, id, on) {
   const t = W.tabs.get(id); if (!t || !!t.pinned === !!on) return;
   W.order.splice(W.order.indexOf(id), 1);
-  t.pinned = !!on;
+  t.pinned = !!on; if (t.pinned && t.group) { t.group = 0; cleanGroups(W); }
   const pc = W.order.filter(x => W.tabs.get(x).pinned).length;
   W.order.splice(pc, 0, id);
   sendTabs(W);
@@ -827,6 +856,208 @@ function duplicateTab(W, id) {
   newTab(W, u, true, id);
 }
 function closeMany(W, ids) { for (const x of ids) if (W.order.length > 1 || x !== W.active) closeTab(W, x); }
+/* ---------------- 여러 창: 탭을 새 창으로 빼거나 다른 창으로 옮기기 ----------------
+   웹 페이지(WebContentsView)를 그대로 옮기므로 입력하던 내용·스크롤·뒤로 가기 기록이 유지된다.
+   시크릿 창은 저장 공간이 따로라 일반 창과 탭을 주고받지 않는다. */
+function detachTab(W, id) {
+  const t = W.tabs.get(id); if (!t) return null;
+  const i = W.order.indexOf(id);
+  W.order.splice(i, 1); W.tabs.delete(id); cleanGroups(W);
+  if (W.split && (W.split.a === id || W.split.b === id)) W.split = null;
+  if (W.shown.has(t.view)) { try { W.win.contentView.removeChildView(t.view); } catch (e) {} W.shown.delete(t.view); }
+  if (!W.order.length) { if (!W.win.isDestroyed()) W.win.close(); }
+  else { if (W.active === id) activateTab(W, W.order[Math.min(i, W.order.length - 1)]); else { W.layout(); sendTabs(W); } }
+  return t;
+}
+function attachTab(W, t, at) {
+  t.id = ++W.seq; t.W = W; t.group = 0;
+  W.tabs.set(t.id, t);
+  const pc = W.order.filter(x => W.tabs.get(x).pinned).length;
+  let pos = typeof at === 'number' && at >= 0 ? Math.min(at, W.order.length) : W.order.length;
+  pos = t.pinned ? Math.min(pos, pc) : Math.max(pos, pc);
+  W.order.splice(pos, 0, t.id);
+  activateTab(W, t.id);
+  try { if (!W.win.isDestroyed()) { if (W.win.isMinimized()) W.win.restore(); W.win.focus(); } } catch (e) {}
+}
+const canTrade = (A, B) => A && B && A !== B && !A.incognito && !B.incognito;
+function moveTabToWindow(W, id, W2, at) {
+  if (!canTrade(W, W2) || !W.tabs.has(id)) return;
+  const t = detachTab(W, id); if (t) attachTab(W2, t, at);
+}
+function moveTabToNewWindow(W, id, pt) {
+  if (!W.tabs.has(id) || W.order.length < 2) return;   // 탭이 하나뿐이면 창을 그대로 쓰면 된다
+  const b = W.win.getBounds();
+  const bounds = { width: b.width, height: b.height, x: pt ? Math.round(pt.x - 120) : b.x + 40, y: pt ? Math.round(pt.y - 20) : b.y + 40 };
+  const t = W.tabs.get(id);
+  if (W.incognito) {   // 시크릿 창: 같은 시크릿 저장 공간을 쓰는 새 창을 만들 수 없어서 주소만 새 시크릿 창으로 연다
+    createWindow({ incognito: true, url: t.lazy || t.url, bounds }); closeTab(W, id); return;
+  }
+  detachTab(W, id);
+  createWindow({ adopt: t, bounds });
+}
+function otherWindows(W) { return [...wins.values()].filter(X => canTrade(W, X) && !X.win.isDestroyed()); }
+function winTitle(X) { const a = X.tabs.get(X.active); return (a && a.title ? a.title.slice(0, 30) : '창') + ' (탭 ' + X.order.length + '개)'; }
+
+/* ---------------- 탭 절전: 오래 안 본 탭의 웹 화면을 닫아 메모리를 아낀다 ----------------
+   탭 자리·제목·아이콘·주소는 그대로 두고, 다시 누르면 그 주소를 새로 연다. (뒤로 가기 기록과 입력하던 내용은 사라진다)
+   소리가 나는 탭, 보고 있는 탭, 화면 분할 중인 탭, 불러오는 중인 탭은 잠재우지 않는다. */
+function canSleep(W, t) {
+  if (!t || t.lazy || !isWeb(t.url) || t.loading || W.active === t.id || W.shown.has(t.view)) return false;
+  if (W.split && (W.split.a === t.id || W.split.b === t.id)) return false;
+  try { const wc = t.view.webContents; if (wc.isCurrentlyAudible() || wc.isDevToolsOpened()) return false; } catch (e) { return false; }
+  return true;
+}
+function sleepTab(W, t) {
+  if (!canSleep(W, t)) return false;
+  const old = t.view; let muted = false, zoom = 1;
+  try { muted = old.webContents.isAudioMuted(); zoom = old.webContents.getZoomFactor(); } catch (e) {}
+  t.lazy = t.url; t.sleeping = true; t.loading = false; t.readerOn = false;
+  makeView(t);
+  try { t.view.webContents.setAudioMuted(muted); t.view.webContents.setZoomFactor(zoom); } catch (e) {}
+  try { old.webContents.close(); } catch (e) {}
+  return true;
+}
+setInterval(() => {
+  const min = DB.settings.sleep; if (!min) return;
+  const limit = Date.now() - min * 60000;
+  for (const W of wins.values()) {
+    let n = 0;
+    for (const t of W.tabs.values()) { if (!t.seen) t.seen = Date.now(); if (t.seen < limit && sleepTab(W, t)) n++; }
+    if (n) sendTabs(W);
+  }
+}, 60000);
+
+/* ---------------- 페이지 캡처 ----------------
+   보이는 화면: capturePage. 페이지 전체: 크롬 개발 도구 프로토콜(Page.captureScreenshot)로 스크롤 아래까지 찍는다 (높이 최대 16000px).
+   그림은 고른 위치에 PNG 로 저장하거나 클립보드에 복사한다. 어디에도 보내지 않는다. */
+const capName = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `Finder 캡처 ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`; };
+async function fullPagePng(wc) {
+  const dbg = wc.debugger; let attached = false;
+  try {
+    if (!dbg.isAttached()) { dbg.attach('1.3'); attached = true; }
+    const m = await dbg.sendCommand('Page.getLayoutMetrics');
+    const cs = m.cssContentSize || m.contentSize;
+    const width = Math.max(1, Math.ceil(cs.width)), height = Math.max(1, Math.min(16000, Math.ceil(cs.height)));
+    const r = await dbg.sendCommand('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, fromSurface: true, clip: { x: 0, y: 0, width, height, scale: 1 } });
+    return Buffer.from(r.data, 'base64');
+  } finally { if (attached) { try { dbg.detach(); } catch (e) {} } }
+}
+async function copyPng(png) {
+  if (typeof clipboard.writeImage === 'function') { clipboard.writeImage(nativeImage.createFromBuffer(png)); return; }
+  const CI = electronMod.ClipboardItem || globalThis.ClipboardItem;
+  await clipboard.write([new CI({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+}
+async function capturePageTo(W, t, mode, dest) {
+  if (!t || t.lazy) return;
+  const wc = t.view.webContents;
+  let png;
+  try {
+    if (mode === 'full') png = await fullPagePng(wc);
+    else png = (await wc.capturePage()).toPNG();
+  } catch (e) { send(W, 'toast', mode === 'full' ? '페이지 전체를 찍지 못했어요. 개발자 도구가 열려 있으면 닫고 다시 해 보세요.' : '화면을 찍지 못했어요.'); return; }
+  if (!png || !png.length) { send(W, 'toast', '화면을 찍지 못했어요.'); return; }
+  if (dest === 'copy') {
+    try { await copyPng(png); send(W, 'toast', '캡처한 그림을 복사했어요. 원하는 곳에 붙여넣으세요.'); }
+    catch (e) { send(W, 'toast', '클립보드에 복사하지 못했어요. 파일로 저장해 주세요.'); }
+    return;
+  }
+  let dir; try { dir = app.getPath('pictures'); } catch (e) { dir = app.getPath('downloads'); }
+  const r = await dialog.showSaveDialog(W.win, { title: '캡처 저장', defaultPath: path.join(dir, capName()), filters: [{ name: 'PNG 그림', extensions: ['png'] }] });
+  if (r.canceled || !r.filePath) return;
+  try { fs.writeFileSync(r.filePath, png); send(W, 'toast', '캡처를 저장했어요.'); } catch (e) { send(W, 'toast', '저장하지 못했어요.'); }
+}
+const captureMenu = (W, t) => ({ label: '페이지 캡처', enabled: !!(t && !t.lazy), submenu: [
+  { label: '보이는 화면 저장', accelerator: 'CmdOrCtrl+Shift+S', click: () => capturePageTo(W, t, 'view', 'save') },
+  { label: '보이는 화면 복사', click: () => capturePageTo(W, t, 'view', 'copy') },
+  { type: 'separator' },
+  { label: '페이지 전체 저장', click: () => capturePageTo(W, t, 'full', 'save') },
+  { label: '페이지 전체 복사', click: () => capturePageTo(W, t, 'full', 'copy') },
+] });
+
+/* ---------------- 탭 그룹: 탭을 색·이름으로 묶고, 접거나 한꺼번에 닫는다 ----------------
+   같은 그룹의 탭은 항상 붙어 있게 순서를 맞춘다. 고정한 탭은 그룹에 넣지 않는다. 시크릿 창에서도 쓸 수 있다. */
+const GCOLORS = [
+  { k: 'blue', c: '#4f7cff', n: '파랑' }, { k: 'red', c: '#ef4444', n: '빨강' }, { k: 'yellow', c: '#e0a800', n: '노랑' },
+  { k: 'green', c: '#22a55a', n: '초록' }, { k: 'pink', c: '#ec4899', n: '분홍' }, { k: 'purple', c: '#8b5cf6', n: '보라' },
+  { k: 'cyan', c: '#0ea5b7', n: '청록' }, { k: 'orange', c: '#f97316', n: '주황' }, { k: 'gray', c: '#6b7280', n: '회색' },
+];
+function groupIds(W, gid) { return W.order.filter(x => W.tabs.get(x).group === gid); }
+function cleanGroups(W) { for (const gid of [...W.groups.keys()]) if (!groupIds(W, gid).length) W.groups.delete(gid); }
+/** 그룹의 탭을 첫 탭 자리부터 붙여 세운다 */
+function packGroup(W, gid) {
+  const ids = groupIds(W, gid); if (ids.length < 2) return;
+  const first = W.order.indexOf(ids[0]);
+  const rest = W.order.filter(x => !ids.includes(x));
+  const before = W.order.slice(0, first).filter(x => !ids.includes(x)).length;
+  rest.splice(before, 0, ...ids); W.order = rest;
+}
+function groupNew(W, ids, name) {
+  ids = ids.filter(x => W.tabs.has(x) && !W.tabs.get(x).pinned); if (!ids.length) return 0;
+  const used = new Set([...W.groups.values()].map(g => g.color));
+  const color = (GCOLORS.find(c => !used.has(c.k)) || GCOLORS[W.gseq % GCOLORS.length]).k;
+  const gid = ++W.gseq;
+  W.groups.set(gid, { id: gid, name: String(name || '').slice(0, 40), color, collapsed: false });
+  ids.forEach(x => { W.tabs.get(x).group = gid; });
+  packGroup(W, gid); cleanGroups(W); sendTabs(W);
+  return gid;
+}
+function groupAdd(W, id, gid) {
+  const t = W.tabs.get(id); if (!t || t.pinned || !W.groups.has(gid) || t.group === gid) return;
+  const ids = groupIds(W, gid), last = ids[ids.length - 1];
+  t.group = gid;
+  W.order.splice(W.order.indexOf(id), 1);
+  W.order.splice(W.order.indexOf(last) + 1, 0, id);
+  cleanGroups(W); sendTabs(W);
+}
+function groupRemove(W, id) {
+  const t = W.tabs.get(id); if (!t || !t.group) return;
+  const gid = t.group, ids = groupIds(W, gid), last = ids[ids.length - 1];
+  t.group = 0;
+  if (id !== last && ids.length > 1) { W.order.splice(W.order.indexOf(id), 1); W.order.splice(W.order.indexOf(last) + 1, 0, id); }
+  cleanGroups(W); sendTabs(W);
+}
+function groupUngroup(W, gid) { for (const x of groupIds(W, gid)) W.tabs.get(x).group = 0; W.groups.delete(gid); sendTabs(W); }
+function groupToggle(W, gid) {
+  const g = W.groups.get(gid); if (!g) return;
+  g.collapsed = !g.collapsed;
+  if (g.collapsed && W.tabs.get(W.active) && W.tabs.get(W.active).group === gid) {
+    // 보고 있던 탭이 접히면 그룹 밖의 가까운 탭으로 (없으면 새 탭)
+    const ids = groupIds(W, gid), last = W.order.indexOf(ids[ids.length - 1]), first = W.order.indexOf(ids[0]);
+    const vis = x => { const T = W.tabs.get(x), G = T.group && W.groups.get(T.group); return T.group !== gid && !(G && G.collapsed); };
+    const next = W.order.slice(last + 1).find(vis) || W.order.slice(0, first).reverse().find(vis);
+    if (next) activateTab(W, next); else newTab(W, newTabUrl(), true);
+  }
+  sendTabs(W);
+}
+/** 드래그로 순서를 바꾼 뒤: 같은 그룹 탭 사이에 놓이면 그 그룹으로, 그룹 탭들과 떨어지면 그룹에서 뺀다 */
+function regroupAfterMove(W, t) {
+  if (t.pinned) return;
+  const i = W.order.indexOf(t.id), L = W.tabs.get(W.order[i - 1]), R = W.tabs.get(W.order[i + 1]);
+  if (L && R && L.group && L.group === R.group) t.group = L.group;
+  else if (t.group && !(L && L.group === t.group) && !(R && R.group === t.group)) t.group = 0;
+  cleanGroups(W);
+}
+function groupMenu(W, gid, pos) {
+  const g = W.groups.get(gid); if (!g) return;
+  const ids = groupIds(W, gid);
+  Menu.buildFromTemplate([
+    { label: '그룹 이름 바꾸기', click: () => { W.ui.webContents.focus(); send(W, 'group-rename', { gid, name: g.name }); } },
+    { label: '색', submenu: GCOLORS.map(c => ({ label: c.n, type: 'radio', checked: g.color === c.k, click: () => { g.color = c.k; sendTabs(W); } })) },
+    { label: g.collapsed ? '그룹 펼치기' : '그룹 접기', click: () => groupToggle(W, gid) },
+    { type: 'separator' },
+    { label: '그룹에 새 탭', click: () => { const nt = newTab(W, newTabUrl(), true, ids[ids.length - 1], { group: gid }); if (nt) { nt.group = gid; sendTabs(W); } } },
+    { label: '그룹을 새 창으로 옮기기', enabled: !W.incognito && ids.length < W.order.length, click: () => {
+        const first = W.tabs.get(ids[0]); moveTabToNewWindow(W, ids[0]);
+        const W2 = first && first.W; if (!W2 || W2 === W) return;
+        const later = () => { for (const x of ids.slice(1)) moveTabToWindow(W, x, W2); const ng = groupNew(W2, W2.order.slice(), g.name); const G = W2.groups.get(ng); if (G) { G.color = g.color; sendTabs(W2); } };
+        W2.ui.webContents.isLoading() ? W2.ui.webContents.once('did-finish-load', () => setTimeout(later, 50)) : later();
+      } },
+    { type: 'separator' },
+    { label: '그룹 해제', click: () => groupUngroup(W, gid) },
+    { label: '그룹 닫기 (탭 ' + ids.length + '개)', click: () => { if (ids.length >= W.order.length) newTab(W, newTabUrl(), true); closeMany(W, ids); } },
+  ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || 40) });
+}
+
 function tabMenu(W, id, pos) {
   const t = W.tabs.get(id); if (!t) return;
   const i = W.order.indexOf(id), wc = t.view.webContents;
@@ -836,11 +1067,20 @@ function tabMenu(W, id, pos) {
     { label: '오른쪽에 새 탭', click: () => newTab(W, newTabUrl(), true, id) },
     { label: '새로고침', click: () => { if (t.lazy) activateTab(W, id); else wc.reload(); } },
     { label: '탭 복제', enabled: isWeb(t.lazy || t.url), click: () => duplicateTab(W, id) },
+    ...(t.pinned ? [] : [
+      { label: '새 그룹에 추가', click: () => groupNew(W, [id]) },
+      ...(W.groups.size && [...W.groups.keys()].some(g => g !== t.group) ? [{ label: '그룹에 추가', submenu: [...W.groups.values()].filter(g => g.id !== t.group).map(g => ({ label: (g.name || '이름 없는 그룹') + ' · ' + ((GCOLORS.find(c => c.k === g.color) || {}).n || ''), click: () => groupAdd(W, id, g.id) })) }] : []),
+      ...(t.group ? [{ label: '그룹에서 빼기', click: () => groupRemove(W, id) }] : []),
+    ]),
+    { label: '탭 잠재우기 (메모리 아끼기)', enabled: canSleep(W, t), click: () => { if (sleepTab(W, t)) sendTabs(W); } },
     { label: t.pinned ? '고정 해제' : '탭 고정', click: () => setPinned(W, id, !t.pinned) },
     W.split && (W.split.a === id || W.split.b === id)
       ? { label: '화면 분할 끝내기', click: () => endSplit(W) }
       : { label: '지금 탭과 화면 분할', enabled: id !== W.active, click: () => splitWith(W, id) },
     { label: wc.isAudioMuted() ? '사이트 소리 켜기' : '사이트 소리 끄기', click: () => { wc.setAudioMuted(!wc.isAudioMuted()); sendTabs(W); } },
+    { type: 'separator' },
+    { label: '탭을 새 창으로 옮기기', enabled: W.order.length > 1, click: () => moveTabToNewWindow(W, id) },
+    { label: '탭을 다른 창으로 옮기기', enabled: otherWindows(W).length > 0, submenu: otherWindows(W).map(X => ({ label: winTitle(X), click: () => moveTabToWindow(W, id, X) })) },
     { type: 'separator' },
     { label: '탭 닫기', accelerator: 'CmdOrCtrl+W', click: () => closeTab(W, id) },
     { label: '다른 탭 닫기', enabled: others.length > 0, click: () => { if (W.active !== id) activateTab(W, id); closeMany(W, others); } },
@@ -855,12 +1095,13 @@ function tabState(t) {
   let canBack = false, canFwd = false, zoom = 1;
   try { canBack = wc.navigationHistory.canGoBack(); canFwd = wc.navigationHistory.canGoForward(); zoom = wc.getZoomFactor(); } catch (e) {}
   const sp = W_of(t) && W_of(t).split;
-  return { id: t.id, title: t.title, url: t.lazy || t.url, split: sp && (sp.a === t.id || sp.b === t.id) ? (sp.a === t.id ? 'l' : 'r') : '', reader: !!t.readerOn, favicon: t.favicon, bookmarked: isBookmarked(t.lazy || t.url), pinned: !!t.pinned, blocked: t.blocked || 0,
+  return { id: t.id, title: t.title, url: t.lazy || t.url, split: sp && (sp.a === t.id || sp.b === t.id) ? (sp.a === t.id ? 'l' : 'r') : '', reader: !!t.readerOn, favicon: t.favicon, bookmarked: isBookmarked(t.lazy || t.url), pinned: !!t.pinned, group: t.group || 0, sleeping: !!(t.sleeping && t.lazy), blocked: t.blocked || 0,
     shield: !adEngine ? 'none' : !DB.ad.on ? 'off' : adAllowed(t.lazy || t.url) ? 'allow' : 'on', loading: t.loading, canBack, canFwd, error: t.error || null, crashed: t.crashed, zoom, muted: wc.isAudioMuted(), audible: wc.isCurrentlyAudible() };
 }
-function W_of(t) { for (const W of wins.values()) if (W.tabs.get(t.id) === t) return W; return null; }
+function W_of(t) { if (t && t.W && t.W.tabs.get(t.id) === t) return t.W; for (const W of wins.values()) if (W.tabs.get(t.id) === t) return W; return null; }
 function sendTabs(W) {
-  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), active: W.active, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split });
+  if (!W || !W.win || W.win.isDestroyed()) return;   // 창을 닫는 중에 늦게 온 탭 이벤트는 무시
+  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split });
   if (!W.incognito) saveSession();
   const t = W.tabs.get(W.active);
   if (t) W.win.setTitle((t.title || 'Paticle Finder') + (W.incognito ? ' — 시크릿' : '') + ' - Paticle Finder');
@@ -899,6 +1140,7 @@ function contextMenu(W, t, p) {
     { label: '페이지 주소 복사', click: () => clipboard.writeText(wc.getURL()) },
     { label: '다른 이름으로 페이지 저장', click: () => savePage(W, t) },
     { label: '인쇄', click: () => wc.print() },
+    captureMenu(W, t),
     { type: 'separator' },
     { label: '검사 (개발자 도구)', click: () => wc.inspectElement(p.x, p.y) },
   );
@@ -948,6 +1190,7 @@ function onKey(W, e, input, t) {
   else if (c && k === 'f') { send(W, 'find-open'); W.ui.webContents.focus(); }
   else if (k === 'f12' || (c && input.shift && k === 'i')) { if (wc) wc.toggleDevTools(); }
   else if (c && k === 'p') { if (wc) wc.print(); }
+  else if (c && input.shift && k === 's') { const T = W.tabs.get(W.active); if (T) capturePageTo(W, T, 'view', 'save'); }
   else if (c && k === 's') { if (cur) savePage(W, cur); }
   else if (k === 'escape' && t && t.loading) { wc.stop(); }
   else hit = false;
@@ -964,11 +1207,89 @@ function toggleBookmark(W, t) {
   if (W.incognito) { send(W, 'toast', '시크릿 창에서는 북마크를 저장하지 않아요.'); return; }
   if (!isWeb(t.url)) return;
   const i = DB.bookmarks.findIndex(b => b.url === t.url);
-  if (i >= 0) { DB.bookmarks.splice(i, 1); send(W, 'toast', '북마크에서 뺐어요.'); }
-  else { DB.bookmarks.unshift({ url: t.url, title: t.title || t.url, ts: Date.now() }); send(W, 'toast', '북마크에 추가했어요. (메뉴 → 북마크)'); }
-  saveDB();
+  if (i >= 0) { DB.bookmarks.splice(i, 1); bmTomb(t.url); send(W, 'toast', '북마크에서 뺐어요.'); }
+  else { DB.bookmarks.unshift({ url: t.url, title: t.title || t.url, ts: Date.now() }); DB.bmDel = DB.bmDel.filter(x => x.url !== t.url); send(W, 'toast', '북마크에 추가했어요. (메뉴 → 북마크)'); }
+  saveDB(); syncSoon();
   for (const X of wins.values()) sendTabs(X);
 }
+/* ---------------- Paticle 계정 동기화 (북마크 · 설정) ----------------
+   Finder 는 로그인 정보(토큰)를 직접 다루지 않는다. Paticle 웹(https://paticle.com, Finder 안에서 로그인된 화면)이
+   자기 로그인으로 서버(finder_sync 표, 본인만 읽고 쓰기)와 주고받고, Finder 는 합치기만 한다.
+   - 올리는 것: 북마크(지운 기록 포함), 설정(검색 엔진·새 탭·홈·시작·탭 절전·한국 광고 목록), 광고 차단 예외 사이트
+   - 올리지 않는 것: 방문 기록, 비밀번호, 다운로드, 사이트 권한
+   - 설정에서 켜야만 동작한다 (기본은 꺼짐). 시크릿 창은 관계없다. */
+const SYNC_KEYS = ['search', 'newtab', 'home', 'startup', 'sleep', 'adKr'];
+function bmTomb(url) { DB.bmDel = DB.bmDel.filter(x => x.url !== url).concat({ url, ts: Date.now() }).slice(-500); }
+function syncPayload() {
+  const st = {}; for (const k of SYNC_KEYS) st[k] = DB.settings[k];
+  return { v: 1, bookmarks: DB.bookmarks.slice(0, 5000).map(b => ({ url: b.url, title: String(b.title || '').slice(0, 300), ts: +b.ts || 0 })),
+    bmDel: DB.bmDel.slice(-500), settings: st, setT: DB.setT || 0, adAllow: DB.ad.allow.slice(0, 500), adT: DB.ad.t || 0 };
+}
+function syncMerge(R) {
+  if (!R || typeof R !== 'object' || R.v !== 1) return;   // 서버에 아직 없거나 모르는 형식: 내 것을 그대로 올린다
+  const okUrl = u => typeof u === 'string' && isWeb(u) && u.length <= 2000;
+  // 북마크: 주소 기준으로 합치고, 더 늦게 지운 것은 지운다. 같은 주소는 더 최근에 고친 제목을 쓴다
+  const del = new Map();
+  for (const x of DB.bmDel.concat(Array.isArray(R.bmDel) ? R.bmDel : [])) if (x && okUrl(x.url)) del.set(x.url, Math.max(del.get(x.url) || 0, +x.ts || 0));
+  const byUrl = new Map(DB.bookmarks.map(b => [b.url, b]));
+  const order = DB.bookmarks.map(b => b.url);
+  for (const r of (Array.isArray(R.bookmarks) ? R.bookmarks : []).slice(0, 5000)) {
+    if (!r || !okUrl(r.url)) continue;
+    const mine = byUrl.get(r.url), rt = +r.ts || 0;
+    if (!mine) { byUrl.set(r.url, { url: r.url, title: String(r.title || r.url).slice(0, 300), ts: rt }); order.push(r.url); }
+    else if (rt > (+mine.ts || 0)) { mine.title = String(r.title || mine.title).slice(0, 300); mine.ts = rt; }
+  }
+  DB.bookmarks = order.map(u => byUrl.get(u)).filter(b => !(del.has(b.url) && del.get(b.url) >= (+b.ts || 0)));
+  DB.bmDel = [...del.entries()].map(([url, ts]) => ({ url, ts })).filter(x => Date.now() - x.ts < 180 * 864e5).sort((a, b) => a.ts - b.ts).slice(-500);
+  // 설정·광고 예외: 더 나중에 바꾼 쪽
+  if ((+R.setT || 0) > (DB.setT || 0) && R.settings && typeof R.settings === 'object') {
+    const before = DB.settings.adKr;
+    const pick = {}; for (const k of SYNC_KEYS) if (k in R.settings) pick[k] = R.settings[k];
+    DB.settings = cleanSettings({ ...DB.settings, ...pick }); DB.setT = +R.setT;
+    if (before !== DB.settings.adKr) rebuildAdblock();
+  }
+  if ((+R.adT || 0) > (DB.ad.t || 0) && Array.isArray(R.adAllow)) { DB.ad.allow = R.adAllow.filter(x => typeof x === 'string' && x.length <= 253).slice(0, 500); DB.ad.t = +R.adT; }
+}
+const PATICLE = 'https://paticle.com';
+const fromPaticle = e => { try { const f = e.senderFrame; return !!f && f === e.sender.mainFrame && new URL(f.url).origin === PATICLE; } catch (x) { return false; } };
+const SYNC = { view: null, timer: 0, soonT: 0, busy: false, killT: 0 };
+ipcMain.handle('fs:state', e => fromPaticle(e) && DB.sync.on ? { enabled: true, last: DB.sync.last || 0 } : { enabled: false });
+ipcMain.handle('fs:merge', (e, remote, info) => {
+  if (!fromPaticle(e) || !DB.sync.on) return null;
+  try { syncMerge(remote); } catch (x) { return null; }
+  DB.sync.account = String(info && info.email || '').slice(0, 200);
+  saveDB(); for (const X of wins.values()) sendTabs(X);
+  return syncPayload();
+});
+ipcMain.on('fs:report', (e, r) => {
+  if (!fromPaticle(e)) return;
+  r = r || {};
+  if (r.ok) { DB.sync.last = Date.now(); DB.sync.err = ''; }
+  else DB.sync.err = r.reason === 'login' ? 'login' : String(r.msg || '동기화하지 못했어요').slice(0, 200);
+  saveDB();
+  if (SYNC.view && e.sender === SYNC.view.webContents) closeSyncView();
+});
+function closeSyncView() { clearTimeout(SYNC.killT); if (SYNC.view) { try { SYNC.view.webContents.close(); } catch (x) {} SYNC.view = null; } }
+/** 지금 동기화: 열려 있는 Paticle 화면이 있으면 그 화면에 부탁하고, 없으면 보이지 않는 Paticle 화면을 잠깐 열어 맡긴다 */
+function syncNow() {
+  if (!DB.sync.on || !app.isReady()) return;
+  const sides = new Set([...wins.values()].map(X => X.side && X.side.view && X.side.view.webContents).filter(Boolean));
+  const open = webContents.getAllWebContents().filter(w => { try { return !w.isDestroyed() && !sides.has(w) && w.session === session.fromPartition(PARTITION) && new URL(w.getURL()).origin === PATICLE && !w.isLoading(); } catch (x) { return false; } });
+  if (open.length) { open[0].send('fs:run'); return; }
+  if (SYNC.view) return;
+  const v = new WebContentsView({ webPreferences: { partition: PARTITION, preload: path.join(__dirname, 'internal-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
+  SYNC.view = v;
+  v.webContents.setAudioMuted(true);
+  v.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  v.webContents.loadURL(PATICLE + '/?finder-sync=1').catch(() => {});
+  SYNC.killT = setTimeout(() => { if (!DB.sync.last || Date.now() - DB.sync.last > 60000) { DB.sync.err = DB.sync.err || '시간 안에 끝내지 못했어요. 인터넷 연결을 확인해 주세요.'; saveDB(); } closeSyncView(); }, 90000);
+}
+function syncSoon() { if (!DB.sync.on) return; clearTimeout(SYNC.soonT); SYNC.soonT = setTimeout(syncNow, 15000); }
+function syncStart(now) { clearInterval(SYNC.timer); if (!DB.sync.on) return; SYNC.timer = setInterval(syncNow, 30 * 60000); if (now) syncNow(); else setTimeout(syncNow, 8000); }
+intHandle('sync-state', () => ({ on: DB.sync.on, last: DB.sync.last, account: DB.sync.account, err: DB.sync.err, busy: !!SYNC.view }));
+intHandle('sync-set', (T, on) => { DB.sync.on = !!on; if (!on) { DB.sync.err = ''; closeSyncView(); clearInterval(SYNC.timer); } saveDB(); if (on) syncStart(true); return true; });
+intHandle('sync-now', () => { DB.sync.err = ''; syncNow(); return true; });
+
 /* ---------------- 자동 업데이트 (GitHub Releases) ----------------
  * 설치된 Finder 만: 켤 때와 4시간마다 새 버전을 확인해서 조용히 받아 두고,
  * 다 받으면 주소창 옆에 "업데이트" 단추를 띄운다. 누르거나 Finder 를 끄면 새 버전으로 바뀐다. */
@@ -1059,6 +1380,7 @@ ipcMain.on('finder:menu', (e, pos) => {
     { label: '페이지에서 찾기', accelerator: 'CmdOrCtrl+F', click: () => { send(W, 'find-open'); W.ui.webContents.focus(); } },
     { label: '인쇄', accelerator: 'CmdOrCtrl+P', click: () => wc && wc.print() },
     { label: '다른 이름으로 페이지 저장', accelerator: 'CmdOrCtrl+S', click: () => t && savePage(W, t) },
+    captureMenu(W, t),
     { type: 'separator' },
     { label: '다운로드', accelerator: 'CmdOrCtrl+J', click: () => send(W, 'dl-open') },
     { label: '광고·추적 차단', type: 'checkbox', checked: DB.ad.on, click: () => adToggleAll(W) },
@@ -1090,9 +1412,12 @@ ipcMain.on('finder:open-internal', (e, name) => { const W = winOf(e); if (W && /
 ipcMain.on('finder:reader', e => { const W = winOf(e); if (W) toggleReader(W, W.tabs.get(W.active)); });
 ipcMain.on('finder:side', (e, pos) => { const W = winOf(e); if (W) sideMenu(W, pos); });
 // 주소창 오른쪽 클릭 메뉴
-ipcMain.on('finder:edit-menu', (e, d) => {
+// Electron 45 에서는 clipboard.readText() 가 Promise 를 돌려준다 (예전 버전은 문자열). 둘 다 받도록 기다린다
+const readClip = async () => { try { return String((await clipboard.readText()) || '').trim(); } catch (e) { return ''; } };
+ipcMain.on('finder:edit-menu', async (e, d) => {
   const W = winOf(e); if (!W) return; const u = W.ui.webContents;
-  const clip = clipboard.readText().trim();
+  const clip = await readClip();
+  if (W.win.isDestroyed()) return;
   Menu.buildFromTemplate([
     { label: '실행 취소', click: () => u.undo() }, { type: 'separator' },
     { label: '잘라내기', enabled: !!(d && d.sel), click: () => u.cut() },
@@ -1103,6 +1428,21 @@ ipcMain.on('finder:edit-menu', (e, d) => {
   ]).popup({ window: W.win, x: Math.round(d && d.x || 0), y: Math.round(d && d.y || 0) });
 });
 ipcMain.on('finder:tab-menu', (e, d) => { const W = winOf(e); if (W && d) tabMenu(W, +d.id, d); });
+ipcMain.on('finder:group', (e, d) => {
+  const W = winOf(e); if (!W || !d) return; const gid = +d.gid, g = W.groups.get(gid); if (!g) return;
+  if (d.act === 'toggle') groupToggle(W, gid);
+  else if (d.act === 'menu') groupMenu(W, gid, d);
+  else if (d.act === 'rename') { g.name = String(d.name || '').replace(/\s+/g, ' ').trim().slice(0, 40); sendTabs(W); }
+});
+// 탭을 탭 줄 밖으로 끌어다 놓았을 때: 다른 Finder 창의 탭 줄 위면 그 창으로, 아니면 새 창으로
+ipcMain.on('finder:tab-detach', (e, d) => {
+  const W = winOf(e); if (!W || !d) return;
+  const id = +d.id, pt = { x: +d.x || 0, y: +d.y || 0 };
+  if (!W.tabs.has(id)) return;
+  const target = otherWindows(W).find(X => { const b = X.win.getBounds(); return pt.x >= b.x && pt.x <= b.x + b.width && pt.y >= b.y && pt.y <= b.y + TOP; });
+  if (target) moveTabToWindow(W, id, target);
+  else moveTabToNewWindow(W, id, pt);
+});
 ipcMain.on('finder:shield', (e, pos) => { const W = winOf(e); if (W) shieldMenu(W, pos); });
 ipcMain.on('finder:dl', (e, d) => { const W = winOf(e); if (W && d) dlAction(W, +d.id, String(d.act || '')); });
 ipcMain.on('finder:dl-clear', e => { const W = winOf(e); DB.downloads = DB.downloads.filter(d => d.state === 'progressing' || (W && !W.incognito && d.incog)); dlSave(); dlBroadcast(); });
@@ -1139,6 +1479,7 @@ app.whenReady().then(() => {
   loadDB();
   setupUpdates();
   loadAdblock();
+  syncStart();
   const url = argUrl(process.argv);
   const prev = DB.settings.startup === 'restore' ? loadSession() : [];
   if (prev.length) { prev.forEach((w, i) => createWindow({ restore: w, url: i === 0 ? url : undefined })); }
