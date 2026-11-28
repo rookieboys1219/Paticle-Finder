@@ -12,6 +12,7 @@
     <div id="tabs" role="tablist" aria-label="탭"></div>
     <button id="newtab" class="ib" title="새 탭 (Ctrl+T)" aria-label="새 탭"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <div class="drag"></div>
+    <button id="tsearch" class="ib" title="탭 검색 (Ctrl+Shift+A)" aria-label="탭 검색"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
   </header>
   <nav id="bar">
     <button id="back" class="ib" title="뒤로 (Alt+←)" aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button>
@@ -21,9 +22,13 @@
     <form id="omni" autocomplete="off">
       <button type="button" id="secure" class="sec" title="사이트 정보" aria-label="사이트 정보"></button>
       <input id="addr" spellcheck="false" placeholder="Paticle에서 검색하거나 주소를 입력하세요" aria-label="주소와 검색">
+      <span id="recchip" class="recchip" hidden><i></i><b id="recn">기록 중</b><button type="button" id="recstop" title="기록 끝내고 저장">끝내기</button><button type="button" id="recdrop" title="기록 버리기" aria-label="기록 버리기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
       <button type="button" id="zoom" class="chip" hidden title="원래 크기로 (Ctrl+0)"></button>
       <button type="button" id="reader" class="ib sm" hidden title="읽기 모드 (F9)" aria-label="읽기 모드" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/></svg></button>
       <button type="button" id="shield" class="shield" hidden title="광고·추적 차단" aria-label="광고·추적 차단"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path class="sl" d="M4 4l16 16"/></svg><b id="shieldn"></b></button>
+      <button type="button" id="hlb" class="ib sm hlb" hidden title="이 페이지의 하이라이트" aria-label="하이라이트"><svg viewBox="0 0 24 24"><path d="M9 11l-4 4v4h4l4-4"/><path d="M14 6l4 4-6 6-4-4z"/><path d="M15 5l2-2 4 4-2 2"/></svg><b id="hln"></b></button>
+      <button type="button" id="rlb" class="ib sm" hidden title="읽기 목록에 넣기" aria-label="읽기 목록" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h12v18l-6-4-6 4z"/><path class="rlp" d="M12 7v6M9 10h6"/></svg></button>
+      <button type="button" id="share" class="ib sm" hidden title="휴대폰으로 보내기" aria-label="휴대폰으로 보내기"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg></button>
       <button type="button" id="star" class="ib sm" title="북마크 (Ctrl+D)" aria-label="북마크" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.9 6.4.6-4.8 4.3 1.4 6.2L12 16.9 6.4 20l1.4-6.2L3 9.5l6.4-.6L12 3z"/></svg></button>
     </form>
     <div id="find" hidden>
@@ -35,6 +40,8 @@
     </div>
     <span id="toast" role="status" hidden></span>
     <button id="upd" class="upd" hidden title="새 버전으로 업데이트하고 다시 시작"><svg viewBox="0 0 24 24"><path d="M12 20V8M7 13l5-5 5 5M5 4h14"/></svg><span>업데이트</span></button>
+    <button id="notif" class="ib" title="알림 센터 (메일 · 메신저)" aria-label="알림 센터"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><b id="notifn" hidden></b></button>
+    <button id="media" class="ib" hidden title="재생 중인 영상·소리" aria-label="미디어 제어"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
     <button id="side" class="ib" title="Paticle 사이드바 (Ctrl+Shift+B)" aria-label="Paticle 사이드바" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/><path d="M17.5 8h1M17.5 11h1"/></svg></button>
     <button id="dl" class="ib" hidden title="다운로드" aria-label="다운로드"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
     <button id="menu" class="ib" title="메뉴" aria-label="메뉴"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></svg></button>
@@ -46,6 +53,22 @@
     <div class="pwh"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></svg><b id="pwt">비밀번호를 저장할까요?</b></div>
     <p id="pwd"></p>
     <div class="pwb"><button type="button" class="lk" data-pw="never">이 사이트는 묻지 않기</button><span></span><button type="button" class="btn2" data-pw="no">안 함</button><button type="button" class="btn2 pri" data-pw="save">저장</button></div>
+  </section>
+  <div id="tprev" hidden></div>
+  <section id="sharep" role="dialog" aria-label="보내기" hidden>
+    <header class="stabs"><button type="button" data-st="qr" class="on">휴대폰</button><button type="button" data-st="space">Chat Space</button><button type="button" data-st="bang">Bang 메모</button></header>
+    <div class="spane" data-sp="qr"><div class="qrb"><img id="qrimg" alt="이 페이지 QR 코드"></div><p class="qrt">휴대폰 카메라로 찍으면 이 페이지가 열려요.</p><p id="qru" class="qru"></p><div class="qra"><button type="button" id="qrcopy" class="btn2">주소 복사</button></div></div>
+    <div class="spane" data-sp="space" hidden><p class="sph">Chat Space 를 고르면 그 스페이스의 페이지 목록에 올라가고, 채팅에도 알려요.</p><ul id="spl" class="spl"></ul><input id="spnote" class="spin" maxlength="300" placeholder="한마디 (선택)" spellcheck="false"><div class="qra"><button type="button" id="spsend" class="btn2 pri" disabled>보내기</button></div></div>
+    <div class="spane" data-sp="bang" hidden><p class="sph">Bang 메모로 저장해요. 고른 하이라이트가 있으면 같이 넣어요.</p><textarea id="bnbody" class="spin ta" maxlength="5000"></textarea><div class="qra"><button type="button" id="bnsend" class="btn2 pri">Bang 메모로 보내기</button></div></div>
+  </section>
+  <section id="hlp" role="dialog" aria-label="하이라이트" hidden><header><b>이 페이지의 하이라이트</b><button type="button" class="lk" id="hlbang">Bang 메모로 보내기</button></header><ul id="hll"></ul><p class="hlh">글을 드래그한 뒤 오른쪽 클릭 → 형광펜 칠하기</p></section>
+  <section id="hlnote" role="dialog" aria-label="메모" hidden><header><b>형광펜 + 메모</b></header><p id="hlq" class="hlq"></p><textarea id="hltext" class="spin ta" maxlength="1000" placeholder="메모를 적어요"></textarea><div class="hlc"><button type="button" class="hlsw y on" data-c="yellow" title="노랑"></button><button type="button" class="hlsw g" data-c="green" title="초록"></button><button type="button" class="hlsw p" data-c="pink" title="분홍"></button><button type="button" class="hlsw b" data-c="blue" title="파랑"></button></div><div class="qra"><button type="button" class="btn2" id="hlcancel">취소</button><button type="button" class="btn2 pri" id="hlsave">칠하고 저장</button></div></section>
+  <section id="notifp" role="dialog" aria-label="알림 센터" hidden><header><b>알림 센터</b><button type="button" class="lk" id="ntrefresh">새로 고침</button></header><div id="ntbody"></div></section>
+  <section id="mediap" role="dialog" aria-label="미디어 제어" hidden><header><b>재생 중</b></header><ul id="medial"></ul></section>
+  <section id="pal" role="dialog" aria-label="명령 팔레트" hidden>
+    <div class="palin"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="palq" spellcheck="false" autocomplete="off" aria-label="찾기"></div>
+    <ul id="pall" role="listbox"></ul>
+    <p class="palh"><kbd>↑</kbd><kbd>↓</kbd> 고르기 · <kbd>Enter</kbd> 열기 · <kbd>Esc</kbd> 닫기</p>
   </section>
   <section id="dlp" role="dialog" aria-label="다운로드" hidden>
     <header><b>다운로드</b><button type="button" id="dlfolder" class="lk">폴더 열기</button><button type="button" id="dlclear" class="lk">목록 지우기</button></header>

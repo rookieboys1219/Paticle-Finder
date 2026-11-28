@@ -12,6 +12,8 @@ document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.
 let toastT = 0;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
 const IC = {
+  check: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
@@ -28,6 +30,15 @@ async function settingsPage() {
   const S = st.settings;
   const sw = (id, on) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><i></i></label>`;
   V.innerHTML = `
+  <h2>테마</h2>
+  <div class="card">
+    <label class="opt"><input type="radio" name="theme" value="system" ${S.theme !== 'light' && S.theme !== 'dark' ? 'checked' : ''}><span class="tx"><b>Windows 설정 따라가기</b><small>Windows가 어두운 모드면 Finder도 어둡게</small></span></label>
+    <label class="opt"><input type="radio" name="theme" value="light" ${S.theme === 'light' ? 'checked' : ''}><span class="tx"><b>밝게</b></span></label>
+    <label class="opt"><input type="radio" name="theme" value="dark" ${S.theme === 'dark' ? 'checked' : ''}><span class="tx"><b>어둡게</b></span></label>
+    <div class="row"><span class="tx"><b>강조색</b><small>단추·선택 표시·로고 글씨에 쓰는 색</small></span>
+      <div class="swatches">${[['paticle', 'Paticle'], ['blue', '파랑'], ['green', '초록'], ['pink', '분홍'], ['orange', '주황']].map(([k, n]) => `<button type="button" class="sw-${k}${(S.accent || 'paticle') === k ? ' on' : ''}" data-acc="${k}" title="${n}" aria-label="${n}"></button>`).join('')}</div></div>
+  </div>
+
   <h2>시작할 때</h2>
   <div class="card">
     <label class="opt"><input type="radio" name="startup" value="restore" ${S.startup === 'restore' ? 'checked' : ''}><span class="tx"><b>마지막에 열려 있던 탭 다시 열기</b></span></label>
@@ -47,6 +58,14 @@ async function settingsPage() {
     <label class="opt"><input type="radio" name="newtab" value="home" ${S.newtab === 'home' ? 'checked' : ''}><span class="tx"><b>홈 화면과 같게</b></span></label>
   </div>
 
+  <h2>탭</h2>
+  <div class="card">
+    <div class="row"><span class="tx"><b>세로 탭</b><small>탭을 창 왼쪽에 세로로 늘어놓아요. 탭이 많을 때 제목을 읽기 쉬워요.</small></span>${sw('vtabs', S.vtabs)}</div>
+    <div class="row"><span class="tx"><b>마우스 제스처</b><small>오른쪽 단추를 누른 채 긋기 — ← 뒤로 · → 앞으로 · ↑ 새 탭 · ↑↓ 새로고침 · ↓→ 탭 닫기 · ←↑ 닫은 탭 다시 열기 · ↓ 맨 아래 · ↓↑ 맨 위</small></span>${sw('gestures', S.gestures !== false)}</div>
+    <div class="row"><span class="tx"><b>오래 안 본 탭을 탭 서랍에 넣기</b><small>며칠 동안 안 본 탭을 닫고 탭 서랍(새 탭 화면)에 보관해요. 고정 탭과 소리 나는 탭은 빼요.</small></span>
+      <select id="drawerdays">${[[0, '끄기'], [1, '1일'], [3, '3일'], [7, '7일'], [14, '14일']].map(([v, n]) => `<option value="${v}" ${+S.drawerDays === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+  </div>
+
   <h2>탭 절전</h2>
   <div class="card">
     <div class="row"><span class="tx"><b>오래 안 본 탭 잠재우기</b><small>잠든 탭은 메모리를 거의 쓰지 않아요. 누르면 그 주소를 다시 열어요. 소리가 나는 탭과 보고 있는 탭은 잠재우지 않아요.</small></span>
@@ -62,14 +81,20 @@ async function settingsPage() {
     <div class="row"><span class="tx"><b>저장 위치</b><small id="dldir">${esc(st.dlDir)}</small></span>
       ${S.dlDir ? '<button class="btn" id="dlreset">기본 폴더로</button>' : ''}<button class="btn" id="dlpick">바꾸기</button></div>
     <div class="row"><span class="tx"><b>받기 전에 저장 위치 묻기</b></span>${sw('dlask', S.dlAsk)}</div>
+    <div class="row"><span class="tx"><b>종류별 폴더에 나눠 담기</b><small>다운로드 폴더 안에 그림 · 영상 · 음악 · 문서 · 압축 파일 · 설치 파일 · 기타 폴더를 만들어 나눠요.</small></span>${sw('dlsort', S.dlSort)}</div>
+    <div class="row"><span class="tx"><b>다 받으면 Windows 알림</b><small>알림을 누르면 파일이 있는 폴더가 열려요.</small></span>${sw('dlnotify', S.dlNotify !== false)}</div>
   </div>
 
   <h2>광고 · 추적 차단</h2>
   <div class="card">
     <div class="row"><span class="tx"><b>광고와 추적 막기</b><small>${st.ad.ready ? 'EasyList · EasyPrivacy 목록으로 광고와 추적 요청을 막아요.' : '차단 목록을 아직 받지 못했어요. 인터넷에 연결되면 자동으로 받아요.'}</small></span>${sw('adon', st.ad.on)}</div>
     <div class="row"><span class="tx"><b>한국 사이트 광고 목록 함께 쓰기</b><small>YousList — 네이버 · 다음 · 커뮤니티 같은 한국 사이트 광고를 더 막아요.</small></span>${sw('adkr', S.adKr)}</div>
+    <div class="row"><span class="tx"><b>쿠키 동의 창 숨기기</b><small>사이트마다 뜨는 '쿠키를 허용할까요?' 배너를 숨겨요 (EasyList Cookie). 동의 버튼을 대신 누르지는 않아요.</small></span>${sw('adcookie', S.adCookie !== false)}</div>
     <div class="row"><span class="tx"><b>차단 목록 새로 받기</b><small>목록은 7일마다 자동으로 새로 받아요.</small></span><button class="btn" id="adref">지금 받기</button></div>
   </div>
+  <h2>개인정보 보고서</h2>
+  <div class="card" id="privcard"></div>
+
   <h2>차단하지 않는 사이트</h2>
   <div class="card" id="allow">${st.ad.allow.length ? st.ad.allow.map(h => `<div class="row"><span class="lt">${esc(h.charAt(0).toUpperCase())}</span><span class="tx"><b>${esc(h)}</b></span><button class="ibtn danger" data-allow="${esc(h)}" title="목록에서 빼기">${IC.x}</button></div>`).join('') : '<div class="row"><span class="tx"><small>없어요. 주소창의 방패를 눌러 사이트마다 끌 수 있어요.</small></span></div>'}</div>
 
@@ -90,12 +115,14 @@ async function settingsPage() {
   <div class="card"><div class="row"><span class="tx"><b>인터넷 사용 기록 삭제</b><small>방문 기록 · 쿠키 · 로그인 · 캐시를 모두 지워요.</small></span><button class="btn danger" id="clear">삭제</button></div></div>
 
   <h2>정보</h2>
-  <div class="card"><div class="row"><span class="tx"><b>Paticle Finder ${esc(st.version)}</b><small>${st.update.packaged ? '새 버전이 나오면 자동으로 받아요.' : '개발용 실행(npm start)에서는 업데이트를 확인하지 않아요.'}</small></span><button class="btn" id="upd">업데이트 확인</button></div></div>`;
+  <div class="card"><div class="row"><span class="tx"><b>Paticle Finder ${esc(st.version)}</b><small>${st.startMs ? `이번에 켜는 데 ${(st.startMs / 1000).toFixed(1)}초 걸렸어요 · ` : ''}${st.update.packaged ? '새 버전이 나오면 자동으로 받아요.' : '개발용 실행(npm start)에서는 업데이트를 확인하지 않아요.'}</small></span><button class="btn" id="upd">업데이트 확인</button></div></div>`;
 
   const set = (k, v) => call('set', k, v).then(() => toast('저장했어요.'));
   V.querySelectorAll('input[name=newtab]').forEach(r => r.addEventListener('change', () => set('newtab', r.value)));
-  drawPasswords(); drawPerms(); drawSync();
+  drawPasswords(); drawPerms(); drawSync(); drawPrivacy();
   V.querySelectorAll('input[name=startup]').forEach(r => r.addEventListener('change', () => set('startup', r.value)));
+  V.querySelectorAll('input[name=theme]').forEach(r => r.addEventListener('change', () => set('theme', r.value)));
+  V.querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', () => { V.querySelectorAll('[data-acc]').forEach(x => x.classList.toggle('on', x === b)); set('accent', b.dataset.acc); }));
   V.querySelectorAll('input[name=home]').forEach(r => r.addEventListener('change', () => { if (r.value === '') { $('#homeurl').value = ''; set('home', ''); } else $('#homeurl').focus(); }));
   $('#homesave').addEventListener('click', () => {
     let v = $('#homeurl').value.trim(); if (v && !/^https?:\/\//i.test(v)) v = 'https://' + v;
@@ -104,10 +131,16 @@ async function settingsPage() {
   });
   $('#search').addEventListener('change', e => set('search', e.target.value));
   $('#sleep').addEventListener('change', e => set('sleep', +e.target.value));
+  $('#vtabs').addEventListener('change', e => set('vtabs', e.target.checked));
+  $('#gestures').addEventListener('change', e => set('gestures', e.target.checked));
+  $('#drawerdays').addEventListener('change', e => set('drawerDays', +e.target.value));
   $('#dlpick').addEventListener('click', () => call('pick-dl-dir').then(() => settingsPage()));
   const r = $('#dlreset'); if (r) r.addEventListener('click', () => call('set', 'dlDir', '').then(() => settingsPage()));
   $('#dlask').addEventListener('change', e => set('dlAsk', e.target.checked));
+  $('#dlsort').addEventListener('change', e => set('dlSort', e.target.checked));
+  $('#dlnotify').addEventListener('change', e => set('dlNotify', e.target.checked));
   $('#adon').addEventListener('change', e => call('ad-on', e.target.checked).then(on => toast(on ? '광고·추적 차단을 켰어요.' : '광고·추적 차단을 껐어요.')));
+  $('#adcookie').addEventListener('change', e => call('set', 'adCookie', e.target.checked).then(() => toast('차단 목록을 다시 만들고 있어요. 잠시 뒤 적용돼요.')));
   $('#adkr').addEventListener('change', e => call('set', 'adKr', e.target.checked).then(() => toast('차단 목록을 다시 만들고 있어요. 잠시 뒤 적용돼요.')));
   $('#adref').addEventListener('click', e => { e.target.disabled = true; e.target.textContent = '받는 중…'; call('ad-refresh').then(ok => { toast(ok ? '차단 목록을 새로 받았어요.' : '받지 못했어요. 인터넷 연결을 확인해 주세요.'); settingsPage(); }); });
   $('#allow').addEventListener('click', e => { const b = e.target.closest('[data-allow]'); if (b) call('ad-allow-remove', b.dataset.allow).then(() => settingsPage()); });
@@ -121,7 +154,9 @@ async function drawPasswords() {
   const d = await call('passwords');
   let html = '';
   if (!d.available) html += '<div class="row"><span class="tx"><small>이 PC에서는 비밀번호를 안전하게 잠글 수 없어서 저장하지 않아요.</small></span></div>';
-  html += d.list.length ? d.list.map(p => `<div class="row"><span class="lt">${esc(letter(p.origin))}</span><span class="tx"><b>${esc(host(p.origin))}</b><small>${esc(p.username || '(아이디 없음)')} · <span class="pwv" data-v="${esc(p.id)}">••••••••</span></small></span>
+  const weakN = d.list.filter(p => p.weak).length, reuseN = d.list.filter(p => p.reused).length;
+  if (d.list.length) html += `<div class="row"><span class="tx"><b>비밀번호 점검</b><small>${weakN || reuseN ? `${weakN ? `약한 비밀번호 ${weakN}개` : ''}${weakN && reuseN ? ' · ' : ''}${reuseN ? `다른 사이트와 같은 비밀번호 ${reuseN}개` : ''} — 그 사이트에서 비밀번호를 바꾸는 게 좋아요. 새 비밀번호 칸을 누르면 Finder 가 안전한 비밀번호를 만들어 줘요.` : '약하거나 겹치는 비밀번호가 없어요.'}</small></span><span class="badge ${weakN || reuseN ? 'warn' : 'ok'}">${weakN || reuseN ? '확인 필요' : '안전'}</span></div>`;
+  html += d.list.length ? d.list.map(p => `<div class="row"><span class="lt">${esc(letter(p.origin))}</span><span class="tx"><b>${esc(host(p.origin))}${p.weak ? ' <span class="badge warn">약함</span>' : ''}${p.reused ? ` <span class="badge warn">${p.reused}곳과 같음</span>` : ''}</b><small>${esc(p.username || '(아이디 없음)')} · <span class="pwv" data-v="${esc(p.id)}">••••••••</span></small></span>
       <button class="btn" data-pwshow="${esc(p.id)}">보기</button><button class="ibtn danger" data-pwdel="${esc(p.id)}" title="삭제">${IC.trash}</button></div>`).join('')
     : '<div class="row"><span class="tx"><small>저장된 비밀번호가 없어요. 로그인할 때 저장할지 물어봐요.</small></span></div>';
   if (d.never.length) html += `<div class="row"><span class="tx"><b>저장을 묻지 않는 사이트</b><small>${d.never.map(o => `${esc(host(o))} <button class="lk2" data-never="${esc(o)}">빼기</button>`).join(' · ')}</small></span></div>`;
@@ -132,6 +167,19 @@ async function drawPasswords() {
     const d2 = e.target.closest('[data-pwdel]'); if (d2) { await call('pw-delete', d2.dataset.pwdel); toast('비밀번호를 지웠어요.'); drawPasswords(); return; }
     const n = e.target.closest('[data-never]'); if (n) { await call('pw-never-remove', n.dataset.never); drawPasswords(); }
   };
+}
+async function drawPrivacy() {
+  const c = $('#privcard'); if (!c) return;
+  const r = await call('privacy');
+  const max = Math.max(1, ...r.days), dn = ['일', '월', '화', '수', '목', '금', '토'];
+  const days = r.days.map((v, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return `<div class="pd"><i data-h="${Math.round(v / max * 100)}" title="${v}개"></i><small>${dn[d.getDay()]}</small></div>`; }).join('');
+  const diff = r.prev ? Math.round((r.week - r.prev) / r.prev * 100) : 0;
+  c.innerHTML = `<div class="row"><span class="tx"><b>이번 주에 막은 광고·추적 ${r.week.toLocaleString('ko-KR')}개</b><small>${r.prev ? `지난주보다 ${diff >= 0 ? diff + '% 많아요' : Math.abs(diff) + '% 적어요'} · ` : ''}아낀 양(추정): 데이터 약 ${r.mb}MB · 시간 약 ${r.sec >= 60 ? Math.round(r.sec / 60) + '분' : r.sec + '초'}</small></span></div>
+    <div class="row pchart">${days}</div>
+    ${r.who.length ? `<div class="row"><span class="tx"><b>많이 따라붙은 곳</b><small>${r.who.map(w => `${esc(w.name)} ${w.c.toLocaleString('ko-KR')}`).join(' · ')}</small></span></div>` : ''}
+    <div class="row"><span class="tx"><small>방문한 사이트 주소는 기록하지 않고, 막힌 추적 서버가 어느 회사 것인지만 세요. 시크릿 창은 세지 않아요. 이 PC에만 저장돼요.</small></span><button class="btn" id="privreset">기록 지우기</button></div>`;
+  c.querySelectorAll('.pd i').forEach(i => { i.style.height = Math.max(2, +i.dataset.h) + '%'; });   // CSP 때문에 style 속성 대신 CSSOM 으로
+  $('#privreset').addEventListener('click', async () => { await call('privacy-reset'); toast('보고서 기록을 지웠어요.'); drawPrivacy(); });
 }
 async function drawSync() {
   const c = $('#synccard'); if (!c) return;
@@ -155,19 +203,81 @@ async function drawPerms() {
 
 /* ---------------- 새 탭 ---------------- */
 async function newtabPage() {
-  const d = await call('newtab');
+  const [d, N, RL] = await Promise.all([call('newtab'), call('nt-state'), call('readlist').catch(() => [])]);
   $('#ntq').placeholder = d.engine + ' 검색 또는 주소 입력';
   // 사이트 아이콘은 Finder 가 저장해 둔 그림(data:)만 쓴다. 없으면 첫 글자
   const ico = (h, icon) => /^data:image\//.test(icon || '') ? `<span class="lt fav"><img src="${esc(icon)}" alt=""></span>` : `<span class="lt">${esc((h || '?').charAt(0).toUpperCase())}</span>`;
-  const tile = (u, title, h, rm, icon) => `<a class="tile" href="${esc(u)}" title="${esc(title)}">${ico(h, icon)}<b>${esc(title)}</b>${rm ? `<button class="tx" data-hide="${esc(h)}" title="숨기기">${IC.x}</button>` : ''}</a>`;
-  $('#tiles').innerHTML = d.tiles.map(t => tile(t.url, t.title.length > 24 ? t.host : t.title, t.host, true, t.icon)).join('');
-  $('#tiles-h').hidden = !d.tiles.length;
+  const tile = (u, title, h, rm, icon, attr) => `<a class="tile" href="${esc(u)}" title="${esc(title)}">${ico(h, icon)}<b>${esc(title)}</b>${rm ? `<button class="tx" ${attr || 'data-hide'}="${esc(attr ? u : h)}" title="${attr ? '빼기' : '숨기기'}">${IC.x}</button>` : ''}</a>`;
+  $('#pins').innerHTML = N.pins.map(p => tile(p.url, p.title, host(p.url), true, p.icon, 'data-unpin')).join('') + `<button type="button" class="tile addt" id="pinadd" title="바로가기 추가"><span class="lt add">${IC.plus}</span><b>추가</b></button>`;
+  $('#tiles').innerHTML = N.sites ? d.tiles.map(t => tile(t.url, t.title.length > 24 ? t.host : t.title, t.host, true, t.icon)).join('') : '';
+  $('#tiles-h').hidden = !N.sites || !d.tiles.length;
   $('#bms').innerHTML = d.bookmarks.map(b => tile(b.url, b.title || host(b.url), host(b.url), false, b.icon)).join('');
   $('#bm-h').hidden = !d.bookmarks.length;
+  $('#drawer').innerHTML = N.drawer.map(x => `<li><a href="#" data-dopen="${esc(x.url)}" title="${esc(x.url)}"><b>${esc(x.title)}</b><small>${esc(host(x.url))}${x.group ? ' · ' + esc(x.group) : ''} · ${esc(new Date(x.ts).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' }))}</small></a><button class="tx" data-dremove="${esc(x.url)}" title="서랍에서 빼기">${IC.x}</button></li>`).join('');
+  $('#dr-h').hidden = !N.drawer.length;
+  const rl = RL.filter(x => !x.read).slice(0, 8);
+  $('#rls').innerHTML = rl.map(x => `<li><a href="#" data-rlopen="${esc(x.url)}" title="${esc(x.url)}"><b>${esc(x.title)}</b><small>${esc(host(x.url))} · ${esc(new Date(x.added || x.ts).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' }))}</small></a><button class="tx" data-rlread="${esc(x.url)}" title="읽음으로 표시">${IC.check || '✓'}</button><button class="tx" data-rlrm="${esc(x.url)}" title="목록에서 빼기">${IC.x}</button></li>`).join('');
+  $('#rl-h').hidden = !rl.length; $('#rl-h').textContent = `읽기 목록 · 안 읽은 글 ${RL.filter(x => !x.read).length}개`;
+  ntLook(N);
+}
+let NTS = null, clockT = 0;
+function ntLook(N) {
+  NTS = N;
+  document.body.className = document.body.className.replace(/\bbg-\S+/g, '').trim();
+  document.body.classList.add('bg-' + (N.bg || 'none'));
+  document.body.classList.toggle('hasbg', (N.bg || 'none') !== 'none');
+  const bg = $('#ntbg');
+  bg.style.backgroundImage = N.bg === 'img' && N.img ? `url("finder://newtab/bg?v=${N.ts || 0}")` : '';   // CSP: style 속성 대신 CSSOM
+  $('#clock').hidden = !N.clock;
+  document.querySelector('.ntlogo').hidden = !!N.clock;
+  clearInterval(clockT);
+  if (N.clock) { const tick = () => { const n = new Date(); $('#ctime').textContent = n.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }); $('#cdate').textContent = n.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }); }; tick(); clockT = setInterval(tick, 10000); }
+  $('#wx').textContent = '';
+  if (N.clock && N.weather && N.city) call('nt-weather').then(w => { if (w) $('#wx').textContent = ` · ${w.city} ${w.temp}° ${w.text}${isFinite(w.hi) ? ` (최고 ${w.hi}° · 최저 ${w.lo}°)` : ''}`; }).catch(() => {});
+}
+function ntPanel() {
+  const P = $('#ntpanel'), N = NTS || {};
+  const BGS = [['none', '기본'], ['aurora', '오로라'], ['sunset', '노을'], ['ocean', '바다'], ['forest', '숲'], ['night', '밤'], ['paper', '종이']];
+  P.innerHTML = `<header><b>새 탭 꾸미기</b><button type="button" class="tx" id="ntpx" title="닫기">${IC.x}</button></header>
+    <h4>배경</h4><div class="bgs">${BGS.map(([k, n]) => `<button type="button" class="bgsw bg-${k}${N.bg === k ? ' on' : ''}" data-bg="${k}" title="${n}"><span>${n}</span></button>`).join('')}
+      <button type="button" class="bgsw pick${N.bg === 'img' ? ' on' : ''}" id="bgpick" title="사진 고르기"><span>사진 고르기</span></button></div>
+    <h4>보이기</h4>
+    <label class="ck"><input type="checkbox" id="ckclock" ${N.clock ? 'checked' : ''}> 시계와 날짜</label>
+    <label class="ck"><input type="checkbox" id="cksites" ${N.sites ? 'checked' : ''}> 자주 가는 사이트</label>
+    <label class="ck"><input type="checkbox" id="ckwx" ${N.weather ? 'checked' : ''}> 날씨 (시계 옆)</label>
+    <form id="cityf" class="cityf"${N.weather ? '' : ' hidden'}><input id="city" placeholder="도시 이름 (예: 서울, 부산)" value="${esc(N.city || '')}" maxlength="60"><button class="btn">저장</button></form>
+    <p class="hint2">날씨를 켜면 고른 도시 이름과 위치만 날씨 서비스(Open-Meteo)에 보내요.</p>`;
+  P.hidden = false;
+  P.onclick = async e => {
+    if (e.target.closest('#ntpx')) { P.hidden = true; return; }
+    const b = e.target.closest('[data-bg]'); if (b) { await call('nt-set', { bg: b.dataset.bg }); newtabPage().then(ntPanel); return; }
+    if (e.target.closest('#bgpick')) { const r = await call('nt-pick-bg'); if (r === 'big') toast('12MB 이하의 사진만 쓸 수 있어요.'); newtabPage().then(ntPanel); }
+  };
+  P.onchange = async e => {
+    const id = e.target.id;
+    if (id === 'ckclock') await call('nt-set', { clock: e.target.checked });
+    else if (id === 'cksites') await call('nt-set', { sites: e.target.checked });
+    else if (id === 'ckwx') { await call('nt-set', { weather: e.target.checked }); $('#cityf').hidden = !e.target.checked; if (e.target.checked && !$('#city').value) $('#city').focus(); }
+    newtabPage();
+  };
+  $('#cityf').onsubmit = async e => { e.preventDefault(); const r = await call('nt-city', $('#city').value); if (r && r.ok) { toast(r.city ? `날씨: ${r.city}` : '날씨를 껐어요.'); newtabPage(); } else toast((r && r.msg) || '도시를 찾지 못했어요.'); };
 }
 function newtabWire() {
   $('#ntf').addEventListener('submit', e => { e.preventDefault(); const v = $('#ntq').value.trim(); if (v) call('go', v); });
-  document.addEventListener('click', async e => { const h = e.target.closest('[data-hide]'); if (h) { e.preventDefault(); e.stopPropagation(); await call('nt-hide', h.dataset.hide); newtabPage(); } });
+  document.addEventListener('click', async e => {
+    const h = e.target.closest('[data-hide]'); if (h) { e.preventDefault(); e.stopPropagation(); await call('nt-hide', h.dataset.hide); newtabPage(); return; }
+    const up = e.target.closest('[data-unpin]'); if (up) { e.preventDefault(); e.stopPropagation(); await call('nt-pin-remove', up.dataset.unpin); newtabPage(); return; }
+    if (e.target.closest('#pinadd')) { $('#pinf').hidden = false; $('#pinu').focus(); return; }
+    const dop = e.target.closest('[data-dopen]'); if (dop) { e.preventDefault(); await call('drawer-open', dop.dataset.dopen); return; }
+    const drm = e.target.closest('[data-dremove]'); if (drm) { e.preventDefault(); await call('drawer-remove', drm.dataset.dremove); newtabPage(); return; }
+    if (e.target.closest('#drclear')) { await call('drawer-clear'); newtabPage(); return; }
+    const ro = e.target.closest('[data-rlopen]'); if (ro) { e.preventDefault(); await call('rl-open', ro.dataset.rlopen); return; }
+    const rr = e.target.closest('[data-rlread]'); if (rr) { e.preventDefault(); await call('rl-mark', rr.dataset.rlread, true); newtabPage(); return; }
+    const rm = e.target.closest('[data-rlrm]'); if (rm) { e.preventDefault(); await call('rl-remove', rm.dataset.rlrm); newtabPage(); return; }
+    if (e.target.closest('#ntcust')) { const P = $('#ntpanel'); if (P.hidden) ntPanel(); else P.hidden = true; }
+  });
+  $('#pinx').addEventListener('click', () => { $('#pinf').hidden = true; });
+  $('#pinf').addEventListener('submit', async e => { e.preventDefault(); const ok = await call('nt-pin-add', $('#pinu').value, $('#pinn').value); if (!ok) { toast('주소를 다시 확인해 주세요.'); return; } $('#pinu').value = ''; $('#pinn').value = ''; $('#pinf').hidden = true; newtabPage(); });
   setTimeout(() => $('#ntq').focus(), 50);
 }
 
@@ -244,10 +354,93 @@ function bookmarksWire() {
   });
 }
 
+/* ---------------- 도구함: 페이지 감시 · 동작 기록 · 저장한 세션 ---------------- */
+const ago = ts => { if (!ts) return '아직 안 함'; const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
+const everyName = m => m < 60 ? m + '분마다' : m < 1440 ? (m / 60) + '시간마다' : '하루에 한 번';
+const TIC = {
+  eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>',
+  rec: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg>',
+  layers: '<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
+};
+async function toolsPage() {
+  const d = await call('tools');
+  const W8 = d.watch, M = d.macros, S = d.sessions;
+  V.innerHTML = `
+  <h2>${TIC.eye} 페이지 감시 <span class="cnt">${W8.length}</span>${W8.length ? '<button class="btn sm" id="wall">모두 지금 확인</button>' : ''}</h2>
+  ${W8.length ? W8.map(w => `<div class="card wcard${w.unread ? ' unread' : ''}"><div class="row"><span class="tx"><b>${w.unread ? '<i class="dotn"></i>' : ''}${esc(w.label)}</b><small>${esc(host(w.url))}${w.whole ? ' · 페이지 전체' : ' · 고른 부분'} · 확인 ${esc(ago(w.checkedAt))}${w.changedAt ? ' · 바뀜 ' + esc(ago(w.changedAt)) : ''}${w.paused ? ' · 멈춤' : ''}</small></span>
+      <select data-wev="${esc(w.id)}" title="확인 간격">${d.every.map(m => `<option value="${m}" ${w.every === m ? 'selected' : ''}>${everyName(m)}</option>`).join('')}</select></div>
+    ${w.err ? `<div class="row werr"><span class="tx"><small>${esc(w.err)}</small></span></div>` : ''}
+    ${w.prev ? `<div class="row wdiff"><span class="tx"><small class="old">${esc(w.prev.slice(0, 160))}</small><small class="new">${esc(w.last.slice(0, 160))}</small></span>${w.diff ? `<span class="badge ${/내려감/.test(w.diff) ? 'ok' : 'warn'}">${esc(w.diff)}</span>` : ''}</div>` : `<div class="row"><span class="tx"><small>지금 내용: ${esc(w.last.slice(0, 160))}</small></span></div>`}
+    <div class="row acts"><button class="btn" data-wopen="${esc(w.url)}" data-wid="${esc(w.id)}">열기</button><button class="btn" data-wnow="${esc(w.id)}">지금 확인</button><button class="btn" data-wpause="${esc(w.id)}" data-v="${w.paused ? 0 : 1}">${w.paused ? '다시 감시' : '잠시 멈춤'}</button>${w.unread ? `<button class="btn" data-wread="${esc(w.id)}">확인했어요</button>` : ''}<span class="sp"></span><button class="btn danger" data-wdel="${esc(w.id)}">삭제</button></div></div>`).join('')
+    : `<div class="card"><div class="empty">${TIC.eye}<p>웹 페이지에서 <b>오른쪽 클릭 → "이 부분이 바뀌면 알려 주기"</b>를 누르면 그 부분(가격, 재고, 새 글, 공지 등)을 정해진 간격마다 확인하고, 바뀌면 Windows 알림으로 알려 줘요. Finder 가 켜져 있을 때 확인해요.</p></div></div>`}
+
+  <h2>${TIC.rec} 동작 기록 · 재생 <span class="cnt">${M.length}</span></h2>
+  ${M.length ? M.map(m => `<div class="card"><div class="row"><span class="tx"><input class="in nm" data-mname="${esc(m.id)}" value="${esc(m.name)}" maxlength="60" aria-label="이름"><small>${esc(host(m.start))} · 동작 ${m.n}개 · 마지막 실행 ${esc(ago(m.lastRun))}${m.lastRun ? (m.lastOk ? ' · 성공' : ' · 실패') : ''}</small></span>
+      <button class="btn pri" data-mrun="${esc(m.id)}" ${m.running ? 'disabled' : ''}>${TIC.play} ${m.running ? '실행 중' : '실행'}</button></div>
+    ${m.lastErr ? `<div class="row werr"><span class="tx"><small>${esc(m.lastErr)}</small></span></div>` : ''}
+    <div class="row"><span class="tx"><b>매일 자동 실행</b><small>Finder 가 켜져 있으면 이 시각에 새 탭에서 실행해요. 비워 두면 끔.</small></span><input type="time" class="in tm" data-mdaily="${esc(m.id)}" value="${esc(m.daily || '')}"></div>
+    <details class="steps"><summary>동작 보기</summary><ol>${m.steps.map(s => `<li>${esc(s.d)}</li>`).join('')}</ol></details>
+    <div class="row acts"><span class="sp"></span><button class="btn danger" data-mdel="${esc(m.id)}">삭제</button></div></div>`).join('')
+    : `<div class="card"><div class="empty">${TIC.rec}<p>메뉴 → <b>동작 기록 시작</b>을 누르고 사이트에서 평소처럼 누르고 입력한 뒤 주소창의 <b>끝내기</b>를 누르면, 그 동작을 저장해 두었다가 한 번에(또는 매일 정한 시각에) 다시 실행해요. 비밀번호는 기록하지 않아요. 결제·송금처럼 되돌릴 수 없는 일에는 쓰지 마세요.</p></div></div>`}
+
+  <h2>${TIC.layers} 저장한 세션 <span class="cnt">${S.length}</span><button class="btn sm" id="ssave">지금 탭들 저장</button></h2>
+  ${S.length ? `<div class="card">${S.map(s => `<div class="row"><span class="tx"><b>${esc(s.name)}</b><small>${s.sample.map(esc).join(' · ')}${s.n > 4 ? ` 외 ${s.n - 4}개` : ''}</small></span><button class="btn" data-sopen="${esc(s.id)}">새 창으로 열기</button><button class="ibtn danger" data-sdel="${esc(s.id)}" title="삭제">${IC.trash}</button></div>`).join('')}</div>`
+    : `<div class="card"><div class="empty">${TIC.layers}<p>지금 열려 있는 탭들을 이름 붙여 저장해 두고, 나중에 새 창으로 한 번에 열어요. (Ctrl+K 에서도 열 수 있어요)</p></div></div>`}`;
+}
+function toolsWire() {
+  V.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const ds = b.dataset;
+    if (b.id === 'wall') { await call('watch-now', ''); toast('모두 확인하고 있어요. 잠시 뒤 결과가 나와요.'); }
+    else if (ds.wopen) { await call('watch-set', ds.wid, { read: true }); await call('open', ds.wopen, true); }
+    else if (ds.wnow) { await call('watch-now', ds.wnow); toast('확인하고 있어요…'); }
+    else if (ds.wpause) await call('watch-set', ds.wpause, { paused: ds.v === '1' });
+    else if (ds.wread) await call('watch-set', ds.wread, { read: true });
+    else if (ds.wdel) await call('watch-del', ds.wdel);
+    else if (ds.mrun) { await call('macro-run', ds.mrun); toast('새 탭에서 실행해요.'); }
+    else if (ds.mdel) await call('macro-del', ds.mdel);
+    else if (b.id === 'ssave') await call('session-save');
+    else if (ds.sopen) await call('session-open', ds.sopen);
+    else if (ds.sdel) await call('session-del', ds.sdel);
+    else return;
+    setTimeout(toolsPage, 150);
+  });
+  V.addEventListener('change', async e => {
+    const el = e.target;
+    if (el.dataset.wev) { await call('watch-set', el.dataset.wev, { every: +el.value }); toast('확인 간격을 바꿨어요.'); }
+    else if (el.dataset.mname) { await call('macro-set', el.dataset.mname, { name: el.value }); toast('이름을 바꿨어요.'); }
+    else if (el.dataset.mdaily !== undefined) { await call('macro-set', el.dataset.mdaily, { daily: el.value }); toast(el.value ? `매일 ${el.value} 에 실행해요.` : '매일 실행을 껐어요.'); }
+  });
+  try { window.finderInt.onIcons(() => { if (!document.activeElement || !document.activeElement.matches('input')) toolsPage(); }); } catch (e) {}
+  setInterval(() => { if (!document.hidden && !(document.activeElement && document.activeElement.matches('input,select'))) toolsPage(); }, 15000);
+}
+
+/* ---------------- 작업 관리자 ---------------- */
+async function tasksPage() {
+  const d = await call('tasks');
+  const fmt = mb => mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
+  const rows = d.rows.slice().sort((a, b) => (b.mem - a.mem));
+  V.innerHTML = `<div class="tools"><span class="tm-total">Finder 전체 메모리 약 <b>${fmt(d.totalMb)}</b></span><small class="tm-note">2초마다 새로 고쳐요. 잠든 탭은 메모리를 거의 쓰지 않아요.</small></div>
+    <div class="card"><div class="row tmh"><span class="tx"><b>이름</b></span><span class="tmc">메모리</span><span class="tmc">CPU</span><span class="tma"></span></div>
+    ${rows.map(r => `<div class="row"><span class="tx"><b>${esc(r.title || '')}</b><small>${r.kind === 'tab' ? (r.sleeping ? '잠든 탭' : r.active ? '보고 있는 탭' : '탭') + (r.audible ? ' · 소리 나는 중' : '') : r.kind === 'panel' ? '사이드바' : '시스템'}</small></span>
+      <span class="tmc">${r.sleeping ? '-' : fmt(r.mem)}</span><span class="tmc">${r.sleeping ? '-' : r.cpu + '%'}</span>
+      <span class="tma">${r.kind === 'tab' ? `<button class="btn" data-ta="go" data-w="${r.win}" data-i="${r.id}">보기</button>${r.sleeping || r.active ? '' : `<button class="btn" data-ta="sleep" data-w="${r.win}" data-i="${r.id}">잠재우기</button>`}<button class="btn danger" data-ta="end" data-w="${r.win}" data-i="${r.id}">닫기</button>` : ''}</span></div>`).join('')}</div>`;
+}
+function tasksWire() {
+  V.addEventListener('click', async e => { const b = e.target.closest('[data-ta]'); if (!b) return; const r = await call('task-act', +b.dataset.w, +b.dataset.i, b.dataset.ta); if (r === 'busy') toast('지금은 잠재울 수 없는 탭이에요 (소리 나는 중이거나 보고 있는 탭).'); tasksPage(); });
+  setInterval(() => { if (!document.hidden) tasksPage(); }, 2000);
+}
+const ACCS = ['blue', 'green', 'pink', 'orange'];
+const setAccent = d => ACCS.forEach(a => document.body.classList.toggle('acc-' + a, !!d && d.accent === a));
 if (API) {
+  call('theme').then(setAccent).catch(() => {});
+  try { window.finderInt.onTheme(setAccent); } catch (e) {}
   if (PAGE === 'settings') settingsPage();
   else if (PAGE === 'history') { historyWire(); historyPage(); }
   else if (PAGE === 'bookmarks') { bookmarksWire(); bookmarksPage(); }
+  else if (PAGE === 'tasks') { tasksWire(); tasksPage(); }
+  else if (PAGE === 'tools') { toolsWire(); toolsPage(); }
   else if (PAGE === 'newtab') { newtabWire(); newtabPage(); try { window.finderInt.onIcons(() => newtabPage()); } catch (e) {} }
   // 다른 창에서 바뀐 내용이 있으면 화면으로 돌아올 때 새로 그린다
   window.addEventListener('focus', () => { if (PAGE === 'history') historyPage(true); else if (PAGE === 'bookmarks' && !EDIT) bookmarksPage(true); });

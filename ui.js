@@ -90,6 +90,9 @@ function drawBar() {
   secureIcon(t);
   $('star').classList.toggle('on', !!(t && t.bookmarked)); $('star').setAttribute('aria-pressed', t && t.bookmarked ? 'true' : 'false');
   $('star').hidden = !(t && /^https?:/.test(t.url || '')) || S.incognito;
+  $('share').hidden = !(t && /^https?:/.test(t.url || ''));
+  { const web = !!(t && /^https?:/.test(t.url || '')); $('rlb').hidden = !web || S.incognito; $('rlb').classList.toggle('on', !!(t && t.rl)); $('rlb').setAttribute('aria-pressed', t && t.rl ? 'true' : 'false'); $('rlb').title = t && t.rl ? '읽기 목록에서 빼기' : '읽기 목록에 넣기'; $('hlb').hidden = !(web && t.hl); $('hln').textContent = t && t.hl ? String(t.hl) : ''; $('notif').hidden = !!S.incognito; }
+  $('recchip').hidden = !(t && t.rec); if (t && t.rec) $('recn').textContent = `동작 기록 중 · ${t.recN || 0}개`;
   const rd = $('reader'); rd.hidden = !(t && (t.reader || (/^https?:/.test(t.url || '') && !/^https:\/\/(www\.)?paticle\.com\//.test(t.url || ''))));
   rd.classList.toggle('on', !!(t && t.reader)); rd.setAttribute('aria-pressed', t && t.reader ? 'true' : 'false');
   $('side').classList.toggle('on', !!S.side); $('side').setAttribute('aria-pressed', S.side ? 'true' : 'false'); $('side').hidden = !!S.incognito;
@@ -103,9 +106,12 @@ function drawBar() {
   const z = t ? Math.round((t.zoom || 1) * 100) : 100;
   $('zoom').hidden = z === 100; $('zoom').textContent = z + '%';
 }
-function draw() { drawTabs(); drawBar(); }
+function draw() { drawTabs(); drawBar(); $('media').hidden = !S.tabs.some(t => t.media || t.audible); if (!$('mediap').hidden) drawMedia(); }
 
-F.on('tabs', d => { S = d; document.body.classList.toggle('incognito', !!d.incognito); draw(); });
+/* 테마: 밝게·어둡게는 운영체제 색 설정(nativeTheme)을 CSS 가 따라가고, 강조색은 클래스로 */
+const ACC = ['blue', 'green', 'pink', 'orange'];
+F.on('theme', d => { ACC.forEach(a => document.body.classList.toggle('acc-' + a, !!d && d.accent === a)); });
+F.on('tabs', d => { S = d; document.body.classList.toggle('incognito', !!d.incognito); document.body.classList.toggle('vton', !!d.vt); draw(); });
 window.addEventListener('resize', drawTabs);
 
 /* ---------- 탭 줄 ---------- */
@@ -190,16 +196,20 @@ async function openSite() {
     (d.perms.length ? `<h4>권한${d.incognito ? ' (시크릿 창: 이 창을 닫으면 잊어요)' : ''}</h4>` + d.perms.map(p => `<label class="pr"><span>${esc(p.label)}</span><select data-perm="${p.k}" ${d.incognito ? 'disabled' : ''}>${Object.entries(PERM_V).map(([v, n]) => `<option value="${v}" ${p.v === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('') : '') +
     (d.origin ? `<div class="sb"><span>광고·추적 차단</span><b>${!d.adOn ? '꺼짐' : d.adAllowed ? '이 사이트는 끔' : '켜짐'}</b></div>` +
       (d.passwords ? `<div class="sb"><span>저장된 비밀번호</span><b>${d.passwords}개</b></div>` : '') +
+      (d.site && !d.incognito ? `<h4>이 사이트에서</h4><div class="sb"><span>확대 비율</span><b>${d.site.zoom}%${d.site.saved ? ' · 기억함' : ''}</b>${d.site.saved ? '<button type="button" class="lk" data-sact="zoom-forget">잊기</button>' : ''}</div>
+        <label class="pr"><span>자동 새로고침</span><select data-site="refresh">${[[0, '안 함'], [30, '30초마다'], [60, '1분마다'], [300, '5분마다'], [900, '15분마다']].map(([v, n]) => `<option value="${v}" ${+d.site.refresh === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="pr"><span>소리 항상 끄기</span><select data-site="mute"><option value="0" ${d.site.mute ? '' : 'selected'}>아니요</option><option value="1" ${d.site.mute ? 'selected' : ''}>예</option></select></label>` : '') +
       `<footer><button type="button" class="lk" data-sact="clear">이 사이트 데이터 삭제</button><button type="button" class="lk" data-sact="settings">사이트 설정</button></footer>` : '');
   SP.dataset.origin = d.origin || '';
   SP.hidden = false; setOverlay();
 }
 function closeSite() { if (SP.hidden) return; SP.hidden = true; setOverlay(); }
 $('secure').addEventListener('click', () => SP.hidden ? openSite() : closeSite());
-SP.addEventListener('change', e => { const s = e.target.closest('[data-perm]'); if (s) { F.send('site-perm', { origin: SP.dataset.origin, k: s.dataset.perm, v: s.value }); toast('권한을 바꿨어요. 새로고침하면 적용돼요.'); } });
+SP.addEventListener('change', e => { const ss = e.target.closest('[data-site]'); if (ss) { F.send('site-set', { k: ss.dataset.site, v: +ss.value }); toast(ss.dataset.site === 'refresh' ? (+ss.value ? '이 사이트를 자동으로 새로고침해요.' : '자동 새로고침을 껐어요.') : (+ss.value ? '이 사이트는 소리를 항상 꺼요.' : '이 사이트 소리를 다시 켰어요.')); return; } const s = e.target.closest('[data-perm]'); if (s) { F.send('site-perm', { origin: SP.dataset.origin, k: s.dataset.perm, v: s.value }); toast('권한을 바꿨어요. 새로고침하면 적용돼요.'); } });
 SP.addEventListener('click', e => {
   const a = e.target.closest('[data-sact]'); if (!a) return;
-  if (a.dataset.sact === 'clear') F.send('site-clear', SP.dataset.origin); else F.send('open-internal', 'settings');
+  if (a.dataset.sact === 'zoom-forget') { F.send('site-set', { k: 'zoom-forget' }); toast('이 사이트의 확대 비율을 잊었어요.'); }
+  else if (a.dataset.sact === 'clear') F.send('site-clear', SP.dataset.origin); else F.send('open-internal', 'settings');
   closeSite();
 });
 document.addEventListener('mousedown', e => { if (!SP.hidden && !e.target.closest('#sitep') && !e.target.closest('#secure')) closeSite(); });
@@ -235,7 +245,7 @@ function drawSugg() {
   if (SG.hidden) { SG.hidden = false; setOverlay(); }
 }
 function closeSugg() { if (!SG.hidden) { SG.hidden = true; setOverlay(); } sugg = []; sel = -1; }
-function setOverlay() { F.send('overlay', !$('sugg').hidden || !$('dlp').hidden || !$('sitep').hidden || !$('pwask').hidden); }
+function setOverlay() { F.send('overlay', !$('sugg').hidden || !$('dlp').hidden || !$('sitep').hidden || !$('pwask').hidden || !$('pal').hidden || !$('mediap').hidden || !$('sharep').hidden || !$('tprev').hidden || !$('hlp').hidden || !$('hlnote').hidden || !$('notifp').hidden); }
 addr.addEventListener('input', async () => {
   const q = addr.value.trim(), my = ++sugSeq;
   if (!q) { closeSugg(); return; }
@@ -312,7 +322,9 @@ function fmtSize(n) { if (!(n > 0)) return ''; const u = ['B', 'KB', 'MB', 'GB']
 function dlStatus(d) {
   if (d.state === 'progressing') {
     const pct = d.total ? Math.floor(d.received / d.total * 100) : 0;
-    return (d.paused ? '일시 중지 · ' : '') + (d.total ? `${fmtSize(d.received) || '0 B'} / ${fmtSize(d.total)} · ${pct}%` : fmtSize(d.received) || '시작하는 중…');
+    const left = d.speed > 0 && d.total ? Math.round((d.total - d.received) / d.speed) : -1;
+    const eta = left < 0 ? '' : left < 60 ? ` · ${left}초 남음` : left < 3600 ? ` · ${Math.round(left / 60)}분 남음` : ` · ${(left / 3600).toFixed(1)}시간 남음`;
+    return (d.paused ? '일시 중지 · ' : '') + (d.total ? `${fmtSize(d.received) || '0 B'} / ${fmtSize(d.total)} · ${pct}%` : fmtSize(d.received) || '시작하는 중…') + (!d.paused && d.speed > 0 ? ` · ${fmtSize(d.speed)}/초${eta}` : '');
   }
   if (d.state === 'completed') return d.missing ? '파일이 삭제되었거나 옮겨졌어요' : '완료 · ' + (fmtSize(d.total || d.received) || '');
   if (d.state === 'cancelled') return '취소됨';
@@ -330,9 +342,10 @@ function drawDL() {
       ? `<button class="ib sm" data-a="${d.paused ? 'resume' : 'pause'}" title="${d.paused ? '이어 받기' : '일시 중지'}">${d.paused ? DIC.play : DIC.pause}</button><button class="ib sm" data-a="cancel" title="취소">${DIC.x}</button>`
       : (done ? `<button class="ib sm" data-a="show" title="폴더에서 보기">${DIC.folder}</button>` : `<button class="ib sm" data-a="retry" title="다시 받기">${DIC.retry}</button>`) + `<button class="ib sm" data-a="remove" title="목록에서 지우기">${DIC.x}</button>`;
     return `<li data-id="${d.id}" class="${done ? 'done' : ''} ${d.state}"><span class="fi">${DIC.file}</span>
-      <div class="dm"><b ${done ? 'data-a="open" title="열기"' : ''}>${esc(d.name)}</b><small>${esc(dlStatus(d))}</small>${prog ? `<i class="bar"><i style="width:${pct.toFixed(1)}%"></i></i>` : ''}</div>
+      <div class="dm"><b ${done ? 'data-a="open" title="열기"' : ''}>${esc(d.name)}</b><small>${esc(dlStatus(d))}</small>${prog ? `<i class="bar"><i data-w="${pct.toFixed(1)}"></i></i>` : ''}</div>
       <span class="da">${btns}</span></li>`;
   }).join('');
+  $('dll').querySelectorAll('[data-w]').forEach(i => { i.style.width = i.dataset.w + '%'; });   // 겉 화면은 style 속성을 막아 두어서 CSSOM 으로
 }
 function openDL() { if (!DLP.hidden) return; DLP.hidden = false; setOverlay(); drawDL(); }
 function closeDL() { if (DLP.hidden) return; DLP.hidden = true; setOverlay(); }
@@ -360,3 +373,200 @@ document.addEventListener('keydown', e => {
   else if (c && k === 'f') { e.preventDefault(); openFind(); }
   else if (k === 'f5' || (c && k === 'r')) { e.preventDefault(); F.send('reload', e.shiftKey); }
 });
+
+/* ---------- 명령 팔레트 (Ctrl+K) · 탭 검색 (Ctrl+Shift+A) ---------- */
+const PAL = $('pal'), PQ = $('palq'), PL = $('pall');
+const PIC = {
+  tab: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9h18"/></svg>',
+  closed: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg>',
+  bm: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.9 6.4.6-4.8 4.3 1.4 6.2L12 16.9 6.4 20l1.4-6.2L3 9.5l6.4-.6L12 3z"/></svg>',
+  hist: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  cmd: '<svg viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 17h7"/></svg>',
+};
+let palMode = 'all', palItems = [], palSel = 0, palSeq = 0;
+async function palSearch() {
+  const my = ++palSeq, list = await F.palette(PQ.value, palMode);
+  if (my !== palSeq) return;
+  palItems = list || []; palSel = 0; palDraw();
+}
+function palDraw() {
+  PL.innerHTML = palItems.length ? palItems.map((it, i) => {
+    const ic = it.k === 'tab' && it.fav ? `<img src="${esc(it.fav)}" alt="">` : PIC[it.k] || PIC.cmd;
+    return `<li role="option" data-i="${i}" class="${i === palSel ? 'on' : ''}"><span class="pi">${ic}</span><span class="pt"><b>${esc(it.title || '')}</b>${it.url ? `<small>${esc(shown(it.url) || it.url)}</small>` : ''}</span><span class="ps">${esc(it.sub || '')}</span></li>`;
+  }).join('') : `<li class="pe">${palMode === 'tabs' ? '맞는 탭이 없어요.' : '찾는 결과가 없어요.'}</li>`;
+  PL.querySelectorAll('img').forEach(i => i.addEventListener('error', () => { i.outerHTML = PIC.tab; }));
+  const on = PL.querySelector('li.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+function openPal(mode) {
+  palMode = mode === 'tabs' ? 'tabs' : 'all';
+  PQ.placeholder = palMode === 'tabs' ? '열린 탭·닫은 탭 찾기' : '탭, 북마크, 방문 기록, 기능 찾기 (예: 캡처, 어둡게)';
+  PAL.classList.toggle('tabs', palMode === 'tabs');
+  PQ.value = ''; PAL.hidden = false; setOverlay(); PQ.focus(); palSearch();
+}
+function closePal() { if (PAL.hidden) return; PAL.hidden = true; setOverlay(); }
+function palGo(i) { const it = palItems[i]; if (!it) return; closePal(); F.send('palette-go', it); }
+F.on('palette', d => openPal(d && d.mode));
+$('tsearch').addEventListener('click', () => (PAL.hidden ? openPal('tabs') : closePal()));
+PQ.addEventListener('input', palSearch);
+PQ.addEventListener('keydown', e => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); palSel = Math.min(palItems.length - 1, palSel + 1); palDraw(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); palSel = Math.max(0, palSel - 1); palDraw(); }
+  else if (e.key === 'Enter') { e.preventDefault(); palGo(palSel); }
+  else if (e.key === 'Escape') { e.preventDefault(); closePal(); }
+});
+PL.addEventListener('mousemove', e => { const li = e.target.closest('li[data-i]'); if (li && +li.dataset.i !== palSel) { palSel = +li.dataset.i; PL.querySelectorAll('li').forEach(x => x.classList.toggle('on', x === li)); } });
+PL.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) palGo(+li.dataset.i); });
+document.addEventListener('mousedown', e => { if (!PAL.hidden && !PAL.contains(e.target) && !e.target.closest('#tsearch')) closePal(); });
+
+/* ---------- 미디어 제어 (재생 중인 영상·소리) ---------- */
+const MP = $('mediap'), ML = $('medial');
+const MI = {
+  play: '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16"/></svg>',
+  pip: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>',
+  fwd: '<svg viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg>',
+  go: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+};
+let mediaSeq = 0;
+async function drawMedia() {
+  const my = ++mediaSeq, list = await F.media(); if (my !== mediaSeq) return;
+  ML.innerHTML = list.length ? list.map(m => {
+    const st = m.st || {};
+    const rate = st.rate || 1;
+    return `<li data-id="${m.id}"><div class="mt">${m.fav ? `<img src="${esc(m.fav)}" alt="">` : ''}<b title="${esc(m.title)}">${esc(m.title)}</b><button class="ib sm" data-m="go" title="이 탭으로 가기">${MI.go}</button></div>
+      <div class="mc">${m.st ? `<button class="ib sm" data-m="seek" data-v="-10" title="10초 뒤로">${MI.back}</button><button class="ib mplay" data-m="toggle" title="${st.paused ? '재생' : '멈춤'}">${st.paused ? MI.play : MI.pause}</button><button class="ib sm" data-m="seek" data-v="10" title="10초 앞으로">${MI.fwd}</button>
+        ${st.video ? `<button class="ib sm${st.pip ? ' on' : ''}" data-m="pip" title="화면 속 화면">${MI.pip}</button>` : ''}
+        <select data-m="rate" title="재생 속도">${[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3].map(r => `<option value="${r}" ${Math.abs(r - rate) < 0.01 ? 'selected' : ''}>${r}배</option>`).join('')}</select>` : '<small>이 사이트의 재생기는 직접 조작해 주세요. (다른 사이트 영상을 넣은 페이지)</small>'}
+        <button class="ib sm" data-m="mute" title="${m.muted ? '소리 켜기' : '소리 끄기'}">${m.muted ? IC.mute : IC.snd}</button></div></li>`;
+  }).join('') : '<li class="me">재생 중인 영상·소리가 없어요.</li>';
+  ML.querySelectorAll('img').forEach(i => i.addEventListener('error', () => i.remove()));
+}
+$('media').addEventListener('click', () => { if (MP.hidden) { MP.hidden = false; setOverlay(); drawMedia(); } else { MP.hidden = true; setOverlay(); } });
+ML.addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (!b) return; const id = +b.closest('li').dataset.id; F.send('media-act', { id, act: b.dataset.m, v: +b.dataset.v || 0 }); if (b.dataset.m === 'go') { MP.hidden = true; setOverlay(); } else setTimeout(drawMedia, 250); });
+ML.addEventListener('change', e => { const s = e.target.closest('select[data-m]'); if (s) F.send('media-act', { id: +s.closest('li').dataset.id, act: 'rate', v: +s.value }); });
+document.addEventListener('mousedown', e => { if (!MP.hidden && !MP.contains(e.target) && !e.target.closest('#media')) { MP.hidden = true; setOverlay(); } });
+
+/* ---------- 보내기: 휴대폰(QR) · Chat Space · Bang 메모 ---------- */
+const SH = $('sharep'); let shareTab = 'qr', SPSEL = '', shareInfo = null;
+function shareShow(tab) {
+  shareTab = tab; SH.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === tab));
+  SH.querySelectorAll('[data-sp]').forEach(p => { p.hidden = p.dataset.sp !== tab; });
+  if (tab === 'space') loadSpaces();
+  if (tab === 'bang') { const t = cur(); if (t && !$('bnbody').dataset.filled) { $('bnbody').value = (t.title ? t.title + '\n' : '') + (t.url || ''); $('bnbody').dataset.filled = '1'; } }
+}
+async function openShare(d) {
+  const r = await F.qr();
+  if (!r || !r.ok) { toast(r && r.msg ? r.msg : '보낼 수 없는 페이지예요.'); return; }
+  shareInfo = r; $('qrimg').src = r.img; $('qru').textContent = shown(r.url) || r.url; $('bnbody').dataset.filled = ''; $('spnote').value = '';
+  SH.hidden = false; setOverlay(); shareShow(d && d.tab ? d.tab : 'qr');
+}
+async function loadSpaces() {
+  const L = $('spl'); L.innerHTML = '<li class="spe">스페이스를 불러오는 중…</li>'; $('spsend').disabled = true;
+  const r = await F.pjob('spaces');
+  if (!r || !r.ok) { L.innerHTML = `<li class="spe">${esc((r && r.msg) || '불러오지 못했어요.')}</li>`; return; }
+  if (!r.spaces.length) { L.innerHTML = '<li class="spe">참여한 Chat Space 가 없어요. Paticle 메신저에서 만들거나 초대받아 주세요.</li>'; return; }
+  L.innerHTML = r.spaces.map(x => `<li><button type="button" data-sid="${esc(x.id)}" class="${x.id === SPSEL ? 'on' : ''}">${esc(x.name || '이름 없는 스페이스')}</button></li>`).join('');
+  $('spsend').disabled = !r.spaces.some(x => x.id === SPSEL);
+}
+function closeShare() { if (!SH.hidden) { SH.hidden = true; setOverlay(); } }
+$('share').addEventListener('click', () => (SH.hidden ? openShare() : closeShare()));
+SH.querySelector('.stabs').addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (b) shareShow(b.dataset.st); });
+$('spl').addEventListener('click', e => { const b = e.target.closest('[data-sid]'); if (!b) return; SPSEL = b.dataset.sid; $('spl').querySelectorAll('[data-sid]').forEach(x => x.classList.toggle('on', x === b)); $('spsend').disabled = false; });
+$('spsend').addEventListener('click', async () => {
+  const t = cur(); if (!t || !SPSEL) return; $('spsend').disabled = true;
+  const r = await F.pjob('space-share', { space_id: SPSEL, url: t.url, title: t.title || '', note: $('spnote').value.trim() });
+  $('spsend').disabled = false;
+  if (r && r.ok) { toast('Chat Space 에 보냈어요. 채팅에도 알렸어요.'); closeShare(); } else toast((r && r.msg) || '보내지 못했어요.');
+});
+$('bnsend').addEventListener('click', async () => {
+  const t = cur(); const body = $('bnbody').value.trim(); if (!body) return; $('bnsend').disabled = true;
+  const r = await F.pjob('bang-note', { title: (t && t.title ? t.title : 'Finder 에서 보낸 메모').slice(0, 120), body });
+  $('bnsend').disabled = false;
+  if (r && r.ok) { toast('Bang 메모로 보냈어요.'); closeShare(); } else toast((r && r.msg) || '보내지 못했어요.');
+});
+$('qrcopy').addEventListener('click', () => { F.send('copy-url'); closeShare(); });
+F.on('share-open', d => openShare(d));
+document.addEventListener('mousedown', e => { if (!SH.hidden && !SH.contains(e.target) && !e.target.closest('#share')) closeShare(); });
+
+/* ---------- 읽기 목록 ---------- */
+$('rlb').addEventListener('click', () => F.send('rl-toggle'));
+
+/* ---------- 하이라이트 목록 · 메모 ---------- */
+const HP = $('hlp'), HN = $('hlnote'); let hlColor = 'yellow';
+async function openHl() {
+  const list = await F.hl();
+  $('hll').innerHTML = list.length ? list.map(h => `<li data-id="${esc(h.id)}" class="c-${esc(h.color)}"><button type="button" class="hq" data-h="go" title="그 자리로 가기">${esc(h.quote.slice(0, 160))}</button>
+    <textarea class="hn" data-h="note" placeholder="메모 (선택)" maxlength="1000">${esc(h.note || '')}</textarea>
+    <div class="ha"><span class="hlsws">${['yellow', 'green', 'pink', 'blue'].map(c => `<button type="button" class="hlsw ${c[0]}${c === h.color ? ' on' : ''}" data-h="color" data-c="${c}"></button>`).join('')}</span><button type="button" class="lk" data-h="del">지우기</button></div></li>`).join('') : '<li class="he">아직 칠한 글이 없어요.</li>';
+  $('hlbang').hidden = !list.length; HP.dataset.n = list.length;
+  HP.hidden = false; setOverlay();
+}
+function closeHl() { if (!HP.hidden) { HP.hidden = true; setOverlay(); } }
+$('hlb').addEventListener('click', () => (HP.hidden ? openHl() : closeHl()));
+$('hll').addEventListener('click', e => {
+  const b = e.target.closest('[data-h]'); if (!b || b.tagName === 'TEXTAREA') return; const id = b.closest('li').dataset.id;
+  if (b.dataset.h === 'go') F.send('hl-act', { act: 'go', id });
+  else if (b.dataset.h === 'color') { F.send('hl-act', { act: 'color', id, color: b.dataset.c }); setTimeout(openHl, 150); }
+  else if (b.dataset.h === 'del') { F.send('hl-act', { act: 'del', id }); setTimeout(openHl, 150); }
+});
+$('hll').addEventListener('change', e => { const ta = e.target.closest('textarea[data-h=note]'); if (ta) { F.send('hl-act', { act: 'note', id: ta.closest('li').dataset.id, note: ta.value }); toast('메모를 저장했어요.'); } });
+$('hlbang').addEventListener('click', async () => {
+  const t = cur(), list = await F.hl(); if (!list.length) return;
+  const body = (t && t.title ? t.title + '\n' : '') + (t ? t.url : '') + '\n\n' + list.map(h => '- "' + h.quote + '"' + (h.note ? '\n  메모: ' + h.note : '')).join('\n');
+  closeHl(); await openShare({ tab: 'bang' }); $('bnbody').value = body; $('bnbody').dataset.filled = '1';
+});
+F.on('hl-note', d => { $('hlq').textContent = d && d.quote ? '"' + d.quote + '"' : ''; $('hltext').value = ''; HN.hidden = false; setOverlay(); setTimeout(() => $('hltext').focus(), 30); });
+HN.querySelector('.hlc').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; hlColor = b.dataset.c; HN.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); });
+$('hlcancel').addEventListener('click', () => { HN.hidden = true; setOverlay(); });
+$('hlsave').addEventListener('click', () => { F.send('hl-act', { act: 'add', color: hlColor, note: $('hltext').value.trim() }); HN.hidden = true; setOverlay(); });
+document.addEventListener('mousedown', e => { if (!HP.hidden && !HP.contains(e.target) && !e.target.closest('#hlb')) closeHl(); });
+
+/* ---------- 알림 센터 ---------- */
+const NP = $('notifp');
+const tago = iso => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
+function drawNotifBadge(d) { const n = d && d.ok ? d.mailUnread || 0 : 0; $('notifn').hidden = !n; $('notifn').textContent = n > 99 ? '99+' : String(n); }
+function drawNotif(d) {
+  const B = $('ntbody');
+  if (!d || !d.ok) { B.innerHTML = `<p class="ne">${esc((d && d.msg) || '불러오지 못했어요.')}</p>`; return; }
+  const sec = (title, link, items, fmt) => `<h4>${title}<a href="#" data-go="${link}">열기</a></h4>${items.length ? `<ul>${items.map(fmt).join('')}</ul>` : '<p class="ne">새 소식이 없어요.</p>'}`;
+  B.innerHTML = sec(`웨어메일 · 안 읽은 메일 ${d.mailUnread || 0}통`, 'mail', d.mails, x => `<li data-go="mail"><b>${esc(x.from)}</b><span>${esc(x.subject || '(제목 없음)')}</span><small>${esc(tago(x.at))}</small></li>`)
+    + sec('메신저 · 최근 24시간', 'messenger', d.talks, x => `<li data-go="messenger"><b>${esc(x.from)} · ${esc(x.room)}</b><span>${esc(x.body)}</span><small>${esc(tago(x.at))}</small></li>`)
+    + sec('Chat Space · 최근 24시간', 'messenger', d.spaces, x => `<li data-go="messenger"><b>${esc(x.from)} · ${esc(x.space)}</b><span>${esc(x.body)}</span><small>${esc(tago(x.at))}</small></li>`);
+}
+async function openNotif(fresh) {
+  NP.hidden = false; setOverlay();
+  if (!$('ntbody').innerHTML || fresh) $('ntbody').innerHTML = '<p class="ne">불러오는 중…</p>';
+  const d = await F.notifs(!!fresh); drawNotif(d); drawNotifBadge(d);
+}
+function closeNotif() { if (!NP.hidden) { NP.hidden = true; setOverlay(); } }
+$('notif').addEventListener('click', () => (NP.hidden ? openNotif(false) : closeNotif()));
+$('ntrefresh').addEventListener('click', () => openNotif(true));
+$('ntbody').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (!g) return; e.preventDefault(); F.send('navigate', { input: 'https://paticle.com/?panel=' + g.dataset.go }); closeNotif(); });
+F.on('notifs', d => { drawNotifBadge(d); if (!NP.hidden) drawNotif(d); });
+F.on('notif-open', () => openNotif(true));
+document.addEventListener('mousedown', e => { if (!NP.hidden && !NP.contains(e.target) && !e.target.closest('#notif')) closeNotif(); });
+
+/* ---------- 탭 미리보기 (마우스를 올리면) ---------- */
+const TP = $('tprev'); let tpT = 0, tpId = 0, tpSeq = 0;
+function hidePrev() { clearTimeout(tpT); tpId = 0; if (!TP.hidden) { TP.hidden = true; setOverlay(); } }
+$('tabs').addEventListener('mouseover', e => {
+  const tab = e.target.closest('.tab'); if (!tab || dragId) return;
+  const id = +tab.dataset.id; if (id === tpId) return;
+  clearTimeout(tpT); tpId = id;
+  tpT = setTimeout(async () => {
+    const my = ++tpSeq, d = await F.preview(id); if (my !== tpSeq || tpId !== id || !d) return;
+    const r = tab.getBoundingClientRect();
+    TP.innerHTML = `${d.img ? `<img src="${esc(d.img)}" alt="">` : ''}<div class="tpb"><b>${esc(d.title)}</b><small>${esc(shown(d.url) || d.url)}</small>
+      <span class="tpm">${d.sleeping ? '잠든 탭 · 메모리를 쓰지 않아요' : d.mem ? '메모리 약 ' + (d.mem >= 1024 ? (d.mem / 1024).toFixed(1) + 'GB' : d.mem + 'MB') : ''}</span></div>`;
+    TP.style.left = Math.max(6, Math.min(innerWidth - 300, r.left)) + 'px';
+    if (TP.hidden) { TP.hidden = false; setOverlay(); }
+  }, TP.hidden ? 550 : 120);
+});
+$('tabs').addEventListener('mouseleave', hidePrev);
+$('tabs').addEventListener('mousedown', hidePrev);
+
+/* ---------- 동작 기록 표시 ---------- */
+$('recstop').addEventListener('click', () => F.send('mc-stop', false));
+$('recdrop').addEventListener('click', () => F.send('mc-stop', true));

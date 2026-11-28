@@ -4,8 +4,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const SENDS = ['navigate', 'back', 'forward', 'reload', 'stop', 'home', 'new-tab', 'close-tab', 'activate', 'move-tab', 'mute', 'zoom',
-  'find', 'find-stop', 'new-window', 'devtools', 'print', 'open-downloads', 'show-file', 'clear-data', 'menu', 'bookmark', 'reopen', 'overlay', 'install-update', 'check-update', 'tab-menu', 'shield', 'dl', 'dl-clear', 'reader', 'side', 'edit-menu', 'site-perm', 'site-clear', 'open-internal', 'pw-answer', 'tab-detach', 'group'];
-const EVENTS = ['tabs', 'focus-address', 'find-open', 'find-result', 'download', 'toast', 'update', 'downloads', 'dl-open', 'pw-ask', 'group-rename'];
+  'find', 'find-stop', 'new-window', 'devtools', 'print', 'open-downloads', 'show-file', 'clear-data', 'menu', 'bookmark', 'reopen', 'overlay', 'install-update', 'check-update', 'tab-menu', 'shield', 'dl', 'dl-clear', 'reader', 'side', 'edit-menu', 'site-perm', 'site-clear', 'open-internal', 'pw-answer', 'tab-detach', 'group', 'palette-go', 'vtabs', 'media-act', 'copy-url', 'site-set', 'mc-stop', 'hl-act', 'rl-toggle'];
+const EVENTS = ['tabs', 'focus-address', 'find-open', 'find-result', 'download', 'toast', 'update', 'downloads', 'dl-open', 'pw-ask', 'group-rename', 'theme', 'palette', 'share-open', 'hl-note', 'notifs', 'notif-open'];
 
 contextBridge.exposeInMainWorld('finder', {
   send: (ch, data) => { if (SENDS.includes(ch)) ipcRenderer.send('finder:' + ch, data); },
@@ -13,4 +13,11 @@ contextBridge.exposeInMainWorld('finder', {
   info: () => ipcRenderer.invoke('finder:info'),
   site: () => ipcRenderer.invoke('finder:site'),
   suggest: q => ipcRenderer.invoke('finder:suggest', String(q || '').slice(0, 200)),
+  media: () => ipcRenderer.invoke('finder:media'),
+  qr: () => ipcRenderer.invoke('finder:qr'),
+  hl: () => ipcRenderer.invoke('finder:hl'),
+  pjob: (type, payload) => ipcRenderer.invoke('finder:pjob', String(type), payload || {}),
+  notifs: fresh => ipcRenderer.invoke('finder:notifs', !!fresh),
+  preview: id => ipcRenderer.invoke('finder:preview', +id || 0),
+  palette: (q, mode) => ipcRenderer.invoke('finder:palette', String(q || '').slice(0, 200), mode === 'tabs' ? 'tabs' : 'all'),
 });
