@@ -1,0 +1,48 @@
+/* 세로 탭 칸 (ui.css 의 색 변수를 그대로 쓴다) */
+html,body.vtp{ height:100%; }
+body.vtp{ background:var(--bg); display:flex; flex-direction:column; border-right:1px solid var(--line); }
+.vth{ display:flex; align-items:center; gap:4px; padding:8px 8px 6px; }
+.vbtn{ flex:1; display:flex; align-items:center; gap:8px; height:32px; padding:0 10px; border:0; border-radius:9px; background:var(--tab); color:var(--ink); font-size:12.5px; cursor:default; }
+.vbtn:hover{ background:var(--tab-on); }
+.vbtn.ghost{ background:transparent; color:var(--dim); }
+.vbtn svg{ width:16px; height:16px; flex:none; }
+#vpins{ display:flex; flex-wrap:wrap; gap:4px; padding:0 8px; }
+#vpins:empty{ display:none; }
+#vpins .vt{ width:40px; height:34px; padding:0; justify-content:center; }
+#vlist{ flex:1; overflow-y:auto; overflow-x:hidden; padding:4px 8px 8px; display:flex; flex-direction:column; gap:2px; }
+.vt{ position:relative; display:flex; align-items:center; gap:9px; height:34px; padding:0 6px 0 10px; border-radius:9px; color:var(--dim); cursor:default; min-width:0; }
+.vt:hover{ background:var(--tab); color:var(--ink); }
+.vt.on{ background:var(--tab-on); color:var(--ink); box-shadow:0 0 0 1px var(--line); }
+.vt .fav{ width:16px; height:16px; flex:none; display:grid; place-items:center; }
+.vt .fav img{ width:16px; height:16px; border-radius:3px; }
+.vt .fav .dot{ width:14px; height:14px; border-radius:50%; background:var(--grad); }
+.vt .spin{ width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--blue); border-radius:50%; animation:spin .8s linear infinite; }
+.vt .tt{ flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12.5px; }
+.vt .x,.vt .snd{ flex:none; width:22px; height:22px; border:0; background:transparent; border-radius:6px; display:none; place-items:center; padding:0; color:var(--dim); }
+.vt .snd{ display:grid; }
+.vt:hover .x,.vt.on .x{ display:grid; }
+.vt .x svg,.vt .snd svg{ width:13px; height:13px; }
+.vt .x:hover,.vt .snd:hover{ background:rgba(127,127,127,.22); color:var(--ink); }
+.vt.zz .fav,.vt.zz .tt{ opacity:.5; }
+.vt.g{ margin-left:10px; }
+.vt.g::before{ content:""; position:absolute; left:-7px; top:6px; bottom:6px; width:3px; border-radius:2px; background:var(--g); }
+.vt.sp .tt::after{ content:" · 분할"; color:var(--blue); }
+.vt.drop-t{ box-shadow:0 -2px 0 var(--blue); } .vt.drop-b{ box-shadow:0 2px 0 var(--blue); }
+.vg{ display:flex; align-items:center; gap:8px; height:28px; margin-top:4px; padding:0 10px; border-radius:8px; background:var(--g); color:#fff; font-size:12px; font-weight:600; cursor:default; }
+.vg .gn{ flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vg .gc{ opacity:.85; font-size:11px; }
+.vg svg{ width:13px; height:13px; transition:transform .15s; }
+.vg.fold svg{ transform:rotate(-90deg); }
+.vg .gin{ flex:1; min-width:0; border:0; outline:0; background:rgba(255,255,255,.25); color:#fff; font:inherit; padding:2px 4px; border-radius:4px; }
+.vtf{ padding:6px 8px 10px; border-top:1px solid var(--line); }
+/* 좁게: 아이콘만 */
+body.narrow .vbtn span, body.narrow .vt .tt, body.narrow .vt .x, body.narrow .vt .snd, body.narrow .vg .gn, body.narrow .vg .gc, body.narrow #vnar{ display:none !important; }
+body.narrow .vth{ flex-direction:column; }
+body.narrow .vbtn{ justify-content:center; padding:0; }
+body.narrow .vt{ justify-content:center; padding:0; }
+body.narrow .vt.g{ margin-left:0; }
+body.narrow .vt.g::before{ left:2px; }
+body.narrow .vg{ height:8px; padding:0; margin:6px 6px 2px; }
+body.narrow .vg svg{ display:none; }
+body.narrow #vpins .vt{ width:38px; }
+body.narrow .vtf .vbtn{ justify-content:center; }

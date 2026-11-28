@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data:; font-src 'self'">
+<title>세로 탭</title>
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="vtabs.css">
+</head>
+<body class="vtp">
+  <div class="vth">
+    <button id="vnew" class="vbtn" title="새 탭 (Ctrl+T)" aria-label="새 탭"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>새 탭</span></button>
+    <button id="vnar" class="ib" title="좁게 / 넓게" aria-label="좁게 / 넓게"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg></button>
+  </div>
+  <div id="vpins"></div>
+  <div id="vlist" role="tablist" aria-label="탭"></div>
+  <div class="vtf"><button id="voff" class="vbtn ghost" title="탭을 위쪽 탭 줄로 되돌리기"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/></svg><span>가로 탭으로</span></button></div>
+  <script src="vtabs.js"></script>
+</body>
+</html>

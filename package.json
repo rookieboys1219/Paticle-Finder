@@ -1,7 +1,7 @@
 {
   "name": "paticle-finder",
   "productName": "Paticle Finder",
-  "version": "0.5.1",
+  "version": "0.5.0",
   "description": "Paticle 전용 브라우저 - 모든 사이트를 Paticle 과 함께",
   "main": "main.js",
   "author": "Breaks Ideas Corp.",
