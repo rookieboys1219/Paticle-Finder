@@ -289,3 +289,17 @@ body.vton #tabs, body.vton #newtab{ display:none; }
 #ntbody li span{ grid-column:1 / 3; font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #ntbody li small{ grid-row:1; grid-column:2; font-size:11px; color:var(--dim); }
 #ntbody .ne{ margin:6px 10px; font-size:12px; color:var(--dim); }
+
+/* 3차: 스페이스 표시 · 집중 모드 */
+.spc{ height:26px; max-width:150px; flex:none; display:flex; align-items:center; gap:6px; padding:0 10px 0 8px; margin:0 2px; border:1px solid var(--line); border-radius:13px; background:var(--bar); color:var(--ink); font:600 12px/1 inherit; cursor:default; }
+.spc i{ width:9px; height:9px; flex:none; border-radius:50%; background:var(--g, #4f7cff); }
+.spc b{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.spc:hover{ background:var(--hover); }
+.focusb{ height:26px; flex:none; display:flex; align-items:center; gap:5px; padding:0 10px 0 7px; margin:0 2px; border:0; border-radius:13px; background:var(--grad); color:#fff; font:700 12px/1 inherit; font-variant-numeric:tabular-nums; cursor:default; }
+.focusb svg{ width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.focusb:hover{ filter:brightness(1.08); }
+.tgb{ height:26px; flex:none; display:flex; align-items:center; gap:5px; padding:0 10px 0 7px; margin:0 2px; border:0; border-radius:13px; background:#16a34a; color:#fff; font:700 12px/1 inherit; cursor:default; }
+.tgb.ctrl{ background:#dc2626; }
+.tgb svg{ width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+.tgb:hover{ filter:brightness(1.08); }
+.tab.tgs::after{ content:""; position:absolute; left:10px; right:10px; bottom:2px; height:2px; border-radius:2px; background:#16a34a; }

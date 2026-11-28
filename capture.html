@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>캡처 편집</title>
+<link rel="stylesheet" href="internal.css">
+</head>
+<body data-page="capture" class="cap">
+  <header class="capbar" role="toolbar" aria-label="캡처 편집 도구">
+    <div class="grp" id="tools">
+      <button class="tb on" data-tool="pen" title="펜 (P)" aria-label="펜"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg></button>
+      <button class="tb" data-tool="hl" title="형광펜 (H)" aria-label="형광펜"><svg viewBox="0 0 24 24"><path d="M9 11l-4 4v4h4l4-4"/><path d="M9 11l6-6 4 4-6 6z"/></svg></button>
+      <button class="tb" data-tool="rect" title="네모 (R)" aria-label="네모"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg></button>
+      <button class="tb" data-tool="arrow" title="화살표 (A)" aria-label="화살표"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M10 5h9v9"/></svg></button>
+      <button class="tb" data-tool="text" title="글자 (T)" aria-label="글자"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+      <button class="tb" data-tool="mosaic" title="모자이크 — 가릴 곳을 끌어서 (M)" aria-label="모자이크"><svg viewBox="0 0 24 24"><path d="M4 4h5v5H4zM15 4h5v5h-5zM9.5 9.5h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z"/></svg></button>
+      <button class="tb" data-tool="crop" title="자르기 — 남길 곳을 끌어서 (C)" aria-label="자르기"><svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg></button>
+    </div>
+    <div class="grp" id="colors">
+      <button class="cl on" data-color="#ef4444" title="빨강" aria-label="빨강"></button>
+      <button class="cl" data-color="#f5c400" title="노랑" aria-label="노랑"></button>
+      <button class="cl" data-color="#22a55a" title="초록" aria-label="초록"></button>
+      <button class="cl" data-color="#2f6bff" title="파랑" aria-label="파랑"></button>
+      <button class="cl" data-color="#111111" title="검정" aria-label="검정"></button>
+      <button class="cl" data-color="#ffffff" title="흰색" aria-label="흰색"></button>
+    </div>
+    <div class="grp" id="sizes">
+      <button class="sz" data-size="3" title="가늘게" aria-label="가늘게"><i></i></button>
+      <button class="sz on" data-size="6" title="보통" aria-label="보통"><i></i></button>
+      <button class="sz" data-size="12" title="굵게" aria-label="굵게"><i></i></button>
+    </div>
+    <div class="grp">
+      <button class="tb" id="undo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button class="tb" id="redo" title="다시 하기 (Ctrl+Y)" aria-label="다시 하기"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    </div>
+    <div class="capout"><span id="dim" class="dimtx"></span><button class="btn" id="copy">복사</button><button class="btn pri" id="save">저장</button></div>
+  </header>
+  <main class="capwrap" id="wrap">
+    <div class="capstage" id="stage"><canvas id="cv" aria-label="캡처한 그림"></canvas><input id="txt" class="captxt" hidden placeholder="글자 입력 후 Enter" aria-label="넣을 글자"></div>
+    <div class="empty" id="none" hidden>편집할 캡처를 찾지 못했어요. 메뉴 → 페이지 캡처 → '찍고 편집'으로 다시 찍어 주세요.</div>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <script src="capture.js"></script>
+</body>
+</html>

@@ -4,11 +4,14 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 if (location.protocol === 'finder:') {
-  const CH = ['state', 'set', 'pick-dl-dir', 'ad-on', 'ad-allow-remove', 'ad-refresh', 'clear-data', 'default-browser', 'check-update',
+  const CH = ['tg-role', 'tg-join', 'tg-leave', 'tg-signal', 'tg-input', 'tg-files', 'tg-peer-down', 'b3-state', 'space-add', 'space-set', 'space-del', 'space-open', 'focus-set', 'focus-start', 'focus-stop', 'dark-set', 'dark-site', 'wp-del', 'wp-add', 'app-open', 'app-remove', 'app-rename', 'cap-get', 'cap-save', 'cap-copy', 'state', 'set', 'pick-dl-dir', 'ad-on', 'ad-allow-remove', 'ad-refresh', 'clear-data', 'default-browser', 'check-update',
     'history', 'history-delete', 'history-clear', 'bookmarks', 'bookmark-save', 'bookmark-delete', 'bookmark-move', 'open',
     'newtab', 'nt-hide', 'go', 'perms', 'perm-set', 'perm-reset', 'passwords', 'pw-reveal', 'pw-delete', 'pw-never-remove', 'sync-state', 'sync-set', 'sync-now', 'theme', 'drawer', 'drawer-open', 'drawer-remove', 'drawer-clear', 'privacy', 'privacy-reset', 'nt-state', 'nt-set', 'nt-pick-bg', 'nt-pin-add', 'nt-pin-remove', 'nt-city', 'nt-weather', 'tasks', 'task-act', 'tools', 'watch-set', 'watch-del', 'watch-now', 'macro-run', 'macro-set', 'macro-del', 'session-open', 'session-del', 'session-save', 'readlist', 'rl-open', 'rl-mark', 'rl-remove'];
   contextBridge.exposeInMainWorld('finderInt', {
     call: (ch, ...a) => CH.includes(ch) ? ipcRenderer.invoke('fi:' + ch, ...a) : Promise.reject(new Error('unknown')),
+    // 함께 보기 화면(finder://together)만 받는 신호 · 화면 조각
+    onTg: fn => { if (typeof fn === 'function' && location.host === 'together') ipcRenderer.on('fi-ev:tg', (_e, m) => fn(m)); },
+    onTgFrame: fn => { if (typeof fn === 'function' && location.host === 'together') ipcRenderer.on('fi-ev:tgframe', (_e, b) => fn(b)); },
     onIcons: fn => { if (typeof fn === 'function') ipcRenderer.on('fi-ev:icons', () => fn()); },
     onTheme: fn => { if (typeof fn === 'function') ipcRenderer.on('fi-ev:theme', (_e, d) => fn(d)); },
   });
@@ -28,6 +31,8 @@ if (location.origin === 'https://paticle.com' && window === window.top) {
     // Finder 가 부탁하는 작업 (보내기 · 알림 센터). 이 화면의 로그인으로 처리하고 결과만 돌려준다
     onJob: fn => { if (typeof fn !== 'function' || jobFn) return; jobFn = fn; ipcRenderer.send('fs:ready'); },
     jobDone: (id, r) => ipcRenderer.send('fs:job-done', +id, r == null ? { ok: false } : JSON.parse(JSON.stringify(r))),
+    // 함께 보기 신호 (Realtime 에서 받은 것을 Finder 로)
+    tgEvent: (id, m) => { try { ipcRenderer.send('fs:tg-event', String(id), JSON.parse(JSON.stringify(m || {}))); } catch (e) {} },
   });
   let jobFn = null;
   ipcRenderer.on('fs:job', (_e, id, type, payload) => { if (jobFn) { try { jobFn(id, type, payload); } catch (e) { ipcRenderer.send('fs:job-done', id, { ok: false, msg: String(e && e.message || e) }); } } else ipcRenderer.send('fs:job-done', id, { ok: false, msg: 'not ready' }); });

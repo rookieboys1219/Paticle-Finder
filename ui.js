@@ -73,7 +73,7 @@ function tabHTML(t, each, gs) {
     const title = t.error ? '페이지를 열 수 없음' : (t.title || shown(t.url) || '새 탭');
     const tip = title + (t.sleeping ? ' (잠자는 탭 · 누르면 다시 열려요)' : '');
     if (t.pinned) return `<div class="tab pin${t.id === S.active ? ' on' : ''}${t.sleeping ? ' zz' : ''}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(tip)}"><span class="fav">${fav}</span>${t.muted ? '<span class="pm">' + IC.mute + '</span>' : ''}</div>`;
-    return `<div class="tab${t.id === S.active ? ' on' : ''}${each < 92 ? ' narrow' : ''}${t.split ? ' sp' : ''}${t.sleeping ? ' zz' : ''}${gs}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(tip)}">
+    return `<div class="tab${t.id === S.active ? ' on' : ''}${each < 92 ? ' narrow' : ''}${t.split ? ' sp' : ''}${S.tg && S.tg.mine && S.tg.tab === t.id ? ' tgs' : ''}${t.sleeping ? ' zz' : ''}${gs}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(tip)}">
       <span class="fav">${fav}</span><span class="tt">${esc(title)}</span>
       ${t.audible || t.muted ? `<button class="snd" data-mute="${t.id}" title="${t.muted ? '소리 켜기' : '소리 끄기'}" aria-label="${t.muted ? '소리 켜기' : '소리 끄기'}">${t.muted ? IC.mute : IC.snd}</button>` : ''}
       <button class="x" data-close="${t.id}" title="탭 닫기 (Ctrl+W)" aria-label="탭 닫기">${IC.x}</button></div>`;
@@ -106,7 +106,24 @@ function drawBar() {
   const z = t ? Math.round((t.zoom || 1) * 100) : 100;
   $('zoom').hidden = z === 100; $('zoom').textContent = z + '%';
 }
-function draw() { drawTabs(); drawBar(); $('media').hidden = !S.tabs.some(t => t.media || t.audible); if (!$('mediap').hidden) drawMedia(); }
+/* 3차: 스페이스 표시 · 집중 모드 남은 시간 */
+let focusTimer = 0;
+function drawB3() {
+  const sp = S.space, c = $('spc');
+  c.hidden = !sp; if (sp) { c.className = 'spc gk-' + sp.color; $('spcn').textContent = sp.name; }
+  const tg = S.tg, tb = $('tgb'); tb.hidden = !tg; if (tg) { $('tgbt').textContent = '함께 ' + tg.code + (tg.n ? ' · ' + tg.n + '명' : ''); tb.classList.toggle('ctrl', !!tg.ctrl); }
+  const fb = $('focusb'); fb.hidden = !S.focus;
+  clearInterval(focusTimer);
+  if (S.focus) {
+    const tick = () => { const left = Math.max(0, S.focus - Date.now()), m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+      $('focust').textContent = (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+    tick(); focusTimer = setInterval(tick, 1000);
+  }
+}
+$('spc').addEventListener('click', () => { const r = $('spc').getBoundingClientRect(); F.send('space-menu', { x: r.left, y: r.bottom + 4 }); });
+$('tgb').addEventListener('click', () => { const r = $('tgb').getBoundingClientRect(); F.send('tg-menu', { x: r.left, y: r.bottom + 4 }); });
+$('focusb').addEventListener('click', () => { const r = $('focusb').getBoundingClientRect(); F.send('focus-menu', { x: r.left, y: r.bottom + 4 }); });
+function draw() { drawTabs(); drawBar(); drawB3(); $('media').hidden = !S.tabs.some(t => t.media || t.audible); if (!$('mediap').hidden) drawMedia(); }
 
 /* 테마: 밝게·어둡게는 운영체제 색 설정(nativeTheme)을 CSS 가 따라가고, 강조색은 클래스로 */
 const ACC = ['blue', 'green', 'pink', 'orange'];
@@ -570,3 +587,6 @@ $('tabs').addEventListener('mousedown', hidePrev);
 /* ---------- 동작 기록 표시 ---------- */
 $('recstop').addEventListener('click', () => F.send('mc-stop', false));
 $('recdrop').addEventListener('click', () => F.send('mc-stop', true));
+
+// 아이콘 그림을 못 불러오면 빈 그림 대신 기본 동그라미로
+document.addEventListener('error', e => { const im = e.target; if (im && im.tagName === 'IMG' && im.closest('.tab, .vt')) { const d = document.createElement('span'); d.className = 'dot'; im.replaceWith(d); } }, true);

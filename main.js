@@ -6,7 +6,7 @@ const T0 = Date.now();   // 시작 시간 재기 (설정 → 정보에 보여 �
 let startMs = 0;
 const electronMod = require('electron');
 const { Notification } = require('electron');
-const { app, BaseWindow, WebContentsView, ipcMain, Menu, clipboard, dialog, shell, session, nativeTheme, screen, protocol, net, safeStorage, nativeImage, webContents } = require('electron');
+const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, Menu, clipboard, dialog, shell, session, nativeTheme, screen, protocol, net, safeStorage, nativeImage, webContents } = require('electron');
 const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 // Finder 안쪽 화면(설정·방문 기록·북마크)은 finder:// 주소로 연다
@@ -39,8 +39,8 @@ if (process.platform === 'win32' && !process.windowsStore) { try { app.setAppUse
 /* ---------------- 북마크 · 방문 기록 (시크릿 창은 남기지 않는다) ---------------- */
 const DATA_FILE = () => path.join(app.getPath('userData'), 'finder-data.json');
 const ACCENTS = ['paticle', 'blue', 'green', 'pink', 'orange'];
-const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, dlSort: false, dlNotify: true, adKr: true, adCookie: true, newtab: 'finder', sleep: 30, theme: 'system', accent: 'paticle', vtabs: false, vtNarrow: false, gestures: true, drawerDays: 0 };
-let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {}, bmDel: [], drawer: [], readlist: [], rlDel: [], hl: {}, watch: [], macros: [], sessions: [], site: {}, nt: { bg: 'none', img: '', ts: 0, clock: true, weather: false, city: '', lat: 0, lon: 0, sites: true, pins: [] }, stats: { days: {}, who: {} }, setT: 0, sync: { on: false, last: 0, account: '', err: '' } }, saveT = 0;
+const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, dlSort: false, dlNotify: true, adKr: true, adCookie: true, newtab: 'finder', sleep: 30, theme: 'system', accent: 'paticle', vtabs: false, vtNarrow: false, gestures: true, drawerDays: 0, darkSites: false };
+let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {}, bmDel: [], drawer: [], readlist: [], rlDel: [], hl: {}, spaces: [], focus: { until: 0, block: null, mins: 25 }, webPanels: [], apps: [], watch: [], macros: [], sessions: [], site: {}, nt: { bg: 'none', img: '', ts: 0, clock: true, weather: false, city: '', lat: 0, lon: 0, sites: true, pins: [] }, stats: { days: {}, who: {} }, setT: 0, sync: { on: false, last: 0, account: '', err: '' } }, saveT = 0;
 function loadDB() {
   try {
     const j = JSON.parse(fs.readFileSync(DATA_FILE(), 'utf8'));
@@ -51,7 +51,7 @@ function loadDB() {
     if (Array.isArray(j.ntHide)) DB.ntHide = j.ntHide.slice(-200);
     if (Array.isArray(j.bmDel)) DB.bmDel = j.bmDel.filter(x => x && typeof x.url === 'string').slice(-500);
     DB.setT = +j.setT || 0;
-    if (j.site && typeof j.site === 'object') for (const [h, v] of Object.entries(j.site).slice(0, 2000)) if (v && typeof v === 'object') DB.site[h] = { zoom: +v.zoom > 0 ? +v.zoom : 0, refresh: [0, 30, 60, 300, 900].includes(+v.refresh) ? +v.refresh : 0, mute: !!v.mute };
+    if (j.site && typeof j.site === 'object') for (const [h, v] of Object.entries(j.site).slice(0, 2000)) if (v && typeof v === 'object') DB.site[h] = { zoom: +v.zoom > 0 ? +v.zoom : 0, refresh: [0, 30, 60, 300, 900].includes(+v.refresh) ? +v.refresh : 0, mute: !!v.mute, nodark: !!v.nodark };
     if (j.stats && typeof j.stats === 'object') DB.stats = { days: j.stats.days && typeof j.stats.days === 'object' ? j.stats.days : {}, who: j.stats.who && typeof j.stats.who === 'object' ? j.stats.who : {} };
     if (j.nt && typeof j.nt === 'object') DB.nt = { ...DB.nt, ...j.nt, pins: Array.isArray(j.nt.pins) ? j.nt.pins.filter(p => p && typeof p.url === 'string').slice(0, 24) : [] };
     if (Array.isArray(j.readlist)) DB.readlist = j.readlist.filter(x => x && isWeb(x.url)).slice(0, 1000);
@@ -60,6 +60,10 @@ function loadDB() {
     if (Array.isArray(j.watch)) DB.watch = j.watch.filter(w => w && isWeb(w.url)).slice(0, 100);
     if (Array.isArray(j.macros)) DB.macros = j.macros.filter(m => m && isWeb(m.start) && Array.isArray(m.steps)).slice(0, 100);
     if (Array.isArray(j.sessions)) DB.sessions = j.sessions.filter(s => s && Array.isArray(s.tabs)).slice(0, 50);
+    if (Array.isArray(j.spaces)) DB.spaces = j.spaces.filter(x => x && /^[0-9a-f]{8}$/.test(x.id)).slice(0, 8).map(x => ({ id: x.id, name: String(x.name || '스페이스').slice(0, 24), color: String(x.color || 'blue') }));
+    if (j.focus && typeof j.focus === 'object') DB.focus = { until: +j.focus.until || 0, mins: +j.focus.mins || 25, block: Array.isArray(j.focus.block) ? j.focus.block.filter(h => typeof h === 'string' && /^[a-z0-9.-]+$/i.test(h)).slice(0, 200) : null };
+    if (Array.isArray(j.webPanels)) DB.webPanels = j.webPanels.filter(x => x && /^[0-9a-f]{8}$/.test(x.id) && isWeb(x.url)).slice(0, 12);
+    if (Array.isArray(j.apps)) DB.apps = j.apps.filter(x => x && /^[0-9a-f]{8}$/.test(x.id) && isWeb(x.url)).slice(0, 40);
     if (Array.isArray(j.drawer)) DB.drawer = j.drawer.filter(x => x && typeof x.url === 'string').slice(0, 500);
     if (j.sync && typeof j.sync === 'object') DB.sync = { on: !!j.sync.on, last: +j.sync.last || 0, account: String(j.sync.account || '').slice(0, 200), err: '' };
     if (j.icons && typeof j.icons === 'object') for (const [h, v] of Object.entries(j.icons)) if (v && typeof v.d === 'string' && /^data:image\//.test(v.d)) DB.icons[h] = { d: v.d, t: +v.t || 0 };
@@ -68,6 +72,7 @@ function loadDB() {
     if (j.settings && typeof j.settings === 'object') DB.settings = cleanSettings({ ...DEF_SETTINGS, ...j.settings });
     if (j.ad && typeof j.ad === 'object') DB.ad = { on: j.ad.on !== false, allow: Array.isArray(j.ad.allow) ? j.ad.allow.filter(x => typeof x === 'string').slice(0, 500) : [], t: +j.ad.t || 0 };
   } catch (e) {}
+  if (!Array.isArray(DB.focus.block)) DB.focus.block = FOCUS_DEF.slice();
 }
 function cleanSettings(x) {
   return {
@@ -87,6 +92,7 @@ function cleanSettings(x) {
     vtabs: !!x.vtabs, vtNarrow: !!x.vtNarrow,
     gestures: x.gestures !== false,
     drawerDays: [0, 1, 3, 7, 14].includes(+x.drawerDays) ? +x.drawerDays : 0,
+    darkSites: !!x.darkSites,
   };
 }
 function saveDB(now) {
@@ -136,7 +142,7 @@ function fetchMissingIcon(origin) {
 let iconsT = 0;
 function iconsChanged() {
   clearTimeout(iconsT);
-  iconsT = setTimeout(() => { for (const w of webContents.getAllWebContents()) { try { if (!w.isDestroyed() && /^finder:\/\/newtab\//i.test(w.getURL())) w.send('fi-ev:icons'); } catch (e) {} } }, 400);
+  iconsT = setTimeout(() => { for (const W of wins.values()) sendTabs(W); for (const w of webContents.getAllWebContents()) { try { if (!w.isDestroyed() && /^finder:\/\/newtab\//i.test(w.getURL())) w.send('fi-ev:icons'); } catch (e) {} } }, 400);
 }
 function addHistory(url, title) {
   if (!isWeb(url)) return;
@@ -160,7 +166,7 @@ const SESSION_FILE = () => path.join(app.getPath('userData'), 'finder-session.js
 let sessT = 0, sessFrozen = false;
 function sessionSnapshot() {
   return { v: 1, windows: [...wins.values()].filter(W => !W.incognito && !W.win.isDestroyed()).map(W => ({
-    bounds: W.win.getNormalBounds(), max: W.win.isMaximized(),
+    bounds: W.win.getNormalBounds(), max: W.win.isMaximized(), space: W.space || '',
     active: Math.max(0, W.order.indexOf(W.active)),
     tabs: W.order.map(id => { const t = W.tabs.get(id); return { url: t.lazy || t.url, title: t.title || '', pinned: !!t.pinned, g: t.group || 0 }; }),
     groups: [...W.groups.values()].map(g => ({ id: g.id, name: g.name, color: g.color, collapsed: !!g.collapsed })),
@@ -360,7 +366,7 @@ const siteKey = u => { try { const x = new URL(u); return /^https?:$/.test(x.pro
 function siteSet(host, patch) {
   if (!host) return;
   const cur = { zoom: 0, refresh: 0, mute: false, ...(DB.site[host] || {}), ...patch };
-  if (!cur.zoom && !cur.refresh && !cur.mute) delete DB.site[host]; else DB.site[host] = cur;
+  if (!cur.zoom && !cur.refresh && !cur.mute && !cur.nodark) delete DB.site[host]; else DB.site[host] = cur;
   const keys = Object.keys(DB.site); if (keys.length > 2000) delete DB.site[keys[0]];
   saveDB();
 }
@@ -488,10 +494,10 @@ async function toggleReader(W, t) {
 
 /* ---------------- Paticle 사이드바 ---------------- */
 const SIDE_PANELS = { home: ['Paticle 홈', ''], messenger: ['메신저', 'messenger'], mail: ['웨어메일', 'mail'], bang: ['BANG', 'bang'], life: ['메모 · 생활 도구', 'life'] };
-function sideUrl(panel) { const p = SIDE_PANELS[panel] ? SIDE_PANELS[panel][1] : ''; return 'https://paticle.com/' + (p ? '?panel=' + p : ''); }
+function sideUrl(panel) { const wp = webPanelOf(panel); if (wp) return wp.url; const p = SIDE_PANELS[panel] ? SIDE_PANELS[panel][1] : ''; return 'https://paticle.com/' + (p ? '?panel=' + p : ''); }
 function openSide(W, panel) {
   if (W.incognito) { send(W, 'toast', '시크릿 창에서는 Paticle 사이드바를 쓸 수 없어요.'); return; }
-  panel = SIDE_PANELS[panel] ? panel : 'home';
+  panel = SIDE_PANELS[panel] || webPanelOf(panel) ? panel : 'home';
   if (!W.side) {
     const view = new WebContentsView({ webPreferences: { partition: W.partition, contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, safeDialogs: true } });
     view.setBackgroundColor('#ffffff');
@@ -505,22 +511,31 @@ function openSide(W, panel) {
     wc.on('before-input-event', (e, input) => { if (input.type === 'keyDown' && (input.control || input.meta) && input.shift && String(input.key).toLowerCase() === 'b') { e.preventDefault(); closeSide(W); } });
     W.side = { view, open: false, panel: '', attached: false };
   }
-  if (W.side.panel !== panel) { W.side.panel = panel; W.side.view.webContents.loadURL(sideUrl(panel)).catch(() => {}); }
+  if (W.side.panel !== panel) {
+    W.side.panel = panel;
+    const swc = W.side.view.webContents;
+    try { swc.setUserAgent(webPanelOf(panel) ? MOBILE_UA : swc.session.getUserAgent()); } catch (e) {}   // 웹 패널은 좁은 칸에 맞게 휴대폰 화면으로
+    swc.loadURL(sideUrl(panel)).catch(() => {});
+  }
   W.side.open = true; W.layout(); sendTabs(W);
 }
 function closeSide(W) { if (W.side) { W.side.open = false; W.layout(); sendTabs(W); } }
 function sideMenu(W, pos) {
   const open = W.side && W.side.open;
   if (!open) { openSide(W, (W.side && W.side.panel) || 'home'); return; }
+  const at = W.tabs.get(W.active);
   Menu.buildFromTemplate(Object.entries(SIDE_PANELS).map(([k, v]) => ({ label: v[0], type: 'radio', checked: W.side.panel === k, click: () => openSide(W, k) }))
+    .concat(DB.webPanels.length ? [{ type: 'separator' }, ...DB.webPanels.map(p => ({ label: p.title || hostOf(p.url), type: 'radio', checked: W.side.panel === 'w:' + p.id, click: () => openSide(W, 'w:' + p.id) }))] : [])
+    .concat([{ type: 'separator' }, { label: '지금 페이지를 웹 패널로 넣기', enabled: !!(at && isWeb(at.url)), click: () => webPanelAdd(W, at) },
+      ...(DB.webPanels.length ? [{ label: '웹 패널 빼기', submenu: DB.webPanels.map(p => ({ label: p.title || hostOf(p.url), click: () => webPanelDel(W, p.id) })) }] : [])])
     .concat([{ type: 'separator' }, { label: '새로고침', click: () => W.side.view.webContents.reload() }, { label: '사이드바 닫기', accelerator: 'CmdOrCtrl+Shift+B', click: () => closeSide(W) }]))
     .popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || TOP) });
 }
 
 /* ---------------- Finder 안쪽 화면: finder://settings · history · bookmarks ---------------- */
-const INTERNAL = { settings: 'settings.html', history: 'history.html', bookmarks: 'bookmarks.html', newtab: 'newtab.html', tasks: 'tasks.html', tools: 'tools.html' };
-const INTERNAL_ASSETS = { '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
-const INTERNAL_TITLE = { settings: '설정', history: '방문 기록', bookmarks: '북마크', newtab: '새 탭', tasks: '작업 관리자', tools: '도구함' };
+const INTERNAL = { together: 'together.html', capture: 'capture.html', settings: 'settings.html', history: 'history.html', bookmarks: 'bookmarks.html', newtab: 'newtab.html', tasks: 'tasks.html', tools: 'tools.html' };
+const INTERNAL_ASSETS = { '/together.js': 'together.js', '/capture.js': 'capture.js', '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
+const INTERNAL_TITLE = { together: '함께 보기', capture: '캡처 편집', settings: '설정', history: '방문 기록', bookmarks: '북마크', newtab: '새 탭', tasks: '작업 관리자', tools: '도구함' };
 function serveInternal(req) {
   let u; try { u = new URL(req.url); } catch (e) { return new Response('', { status: 400 }); }
   if (u.hostname === 'newtab' && u.pathname === '/bg') {   // 새 탭 배경 사진 (사용자가 고른 그림을 Finder 폴더에 복사해 둔 것)
@@ -557,7 +572,7 @@ function openDefaultAppsSettings() {
 // 안쪽 화면에서 오는 요청만 받는다 (보낸 곳이 finder:// 의 맨 바깥 화면인지 확인)
 function intFrom(e) {
   const f = e.senderFrame;
-  if (!f || f.parent || !/^finder:\/\/(settings|history|bookmarks|newtab|tasks|tools)\//i.test(f.url || '')) return null;
+  if (!f || f.parent || !/^finder:\/\/(settings|history|bookmarks|newtab|tasks|tools|capture)\//i.test(f.url || '')) return null;
   const T = tabByWc(e.sender); return T || { W: [...wins.values()][0], t: null };
 }
 function intHandle(ch, fn) { ipcMain.handle('fi:' + ch, async (e, ...a) => { const T = intFrom(e); if (!T) throw new Error('denied'); return fn(T, ...a); }); }
@@ -752,6 +767,7 @@ function toUrl(input) {
   if (!t) return homeUrl();
   if (/^(https?|file|about|view-source):/i.test(t)) return t;
   if (/^finder:\/\/(settings|history|bookmarks|newtab|tasks|tools)\/?$/i.test(t)) return t.toLowerCase().replace(/\/?$/, '/');
+  { const m = /^finder:\/\/together\/?(#[A-Za-z0-9]{0,6})?$/i.exec(t); if (m) return 'finder://together/' + (m[1] || '').toUpperCase(); }
   if (/^localhost(:\d+)?(\/|$)/i.test(t)) return 'http://' + t;
   if (/^(\d{1,3}\.){3}\d{1,3}(:\d+)?([/?#].*)?$/.test(t)) return 'http://' + t;
   if (!/\s/.test(t) && /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.[\p{L}]{2,}(:\d+)?([/?#].*)?$/u.test(t)) return 'https://' + t;
@@ -799,10 +815,11 @@ function vtApplyAll() { for (const W of wins.values()) { W.layout(); sendTabs(W)
 function createWindow(opts = {}) {
   const incognito = !!opts.incognito;
   if (!incognito) sessFrozen = false;
+  const sp = incognito ? null : spaceOf(opts.space || (opts.restore && opts.restore.space) || '');
   const fb = fitBounds(opts.restore && opts.restore.bounds) || fitBounds(opts.bounds) || {};
   const win = new BaseWindow({
     width: fb.width || 1280, height: fb.height || 820, x: fb.x, y: fb.y, minWidth: 520, minHeight: 360,
-    title: incognito ? 'Paticle Finder (시크릿)' : 'Paticle Finder',
+    title: incognito ? 'Paticle Finder (시크릿)' : sp ? 'Paticle Finder (' + sp.name + ')' : 'Paticle Finder',
     icon: path.join(__dirname, 'finder-icon.png'),
     backgroundColor: incognito ? '#202124' : (darkNow() ? '#1f2023' : '#ffffff'),
     titleBarStyle: 'hidden',
@@ -820,15 +837,15 @@ function createWindow(opts = {}) {
   ui.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   const W = {
-    win, ui, incognito,
-    partition: incognito ? 'finder-incognito-' + (++INCOG_N) : PARTITION,
+    win, ui, incognito, space: sp ? sp.id : '',
+    partition: incognito ? 'finder-incognito-' + (++INCOG_N) : spacePart(sp ? sp.id : ''),
     tabs: new Map(), order: [], active: 0, seq: 0, closed: [], overlay: false,
     shown: new Set(), split: null, side: null,
     groups: new Map(), gseq: 0,
   };
   const WID = win.id;   // 창이 닫힌 뒤에는 win.id 를 읽으면 오류가 나므로 미리 기억해 둔다
   wins.set(WID, W);
-  setupSession(session.fromPartition(W.partition));
+  setupSession(session.fromPartition(W.partition), W.partition);
 
   const layout = () => {
     if (win.isDestroyed()) return;
@@ -841,11 +858,8 @@ function createWindow(opts = {}) {
     const want = new Set(vs.map(t => t.view));
     for (const v of [...W.shown]) if (!want.has(v)) { try { win.contentView.removeChildView(v); } catch (e) {} W.shown.delete(v); }
     for (const t of vs) if (!W.shown.has(t.view)) { win.contentView.addChildView(t.view, 0); W.shown.add(t.view); }   // 웹 페이지는 맨 아래, 겉 화면(ui)은 맨 위
-    if (vs.length === 2) {
-      const lw = Math.floor((cw - 2) / 2);
-      vs[0].view.setBounds({ x: L, y: TOP, width: lw, height: h });
-      vs[1].view.setBounds({ x: L + lw + 2, y: TOP, width: cw - lw - 2, height: h });
-    } else if (vs[0]) vs[0].view.setBounds({ x: L, y: TOP, width: cw, height: h });
+    if (vs.length > 1) { const rc = splitRects(vs.length, W.split && W.split.mode, L, TOP, cw, h); vs.forEach((t, k) => t.view.setBounds(rc[k])); }
+    else if (vs[0]) vs[0].view.setBounds({ x: L, y: TOP, width: cw, height: h });
     if (W.side && W.side.view) {
       if (sideW) { if (!W.side.attached) { win.contentView.addChildView(W.side.view, 0); W.side.attached = true; } W.side.view.setBounds({ x: b.width - sideW, y: TOP, width: sideW, height: h }); }
       else if (W.side.attached) { try { win.contentView.removeChildView(W.side.view); } catch (e) {} W.side.attached = false; }
@@ -862,6 +876,7 @@ function createWindow(opts = {}) {
     if (!others.length) { saveSession(true); sessFrozen = true; }
   });
   win.on('closed', () => {
+    if (TG.host && TG.host.t && TG.host.t.W === W) tgEnd('closed');
     for (const t of W.tabs.values()) { try { t.view.webContents.close(); } catch (e) {} }
     if (W.side) { try { W.side.view.webContents.close(); } catch (e) {} }
     try { if (W.vt && !W.vt.webContents.isDestroyed()) W.vt.webContents.close(); } catch (e) {}
@@ -897,14 +912,14 @@ function createWindow(opts = {}) {
 /* ---------------- 세션: 권한·다운로드 ---------------- */
 const sessionsReady = new WeakSet(); sessionsReady.list = [];
 const permMemory = new Map(); // "partition|origin|permission" → true/false (이번 실행 동안만 기억)
-function setupSession(ses) {
+function setupSession(ses, part) {
   if (sessionsReady.has(ses)) return;
   sessionsReady.add(ses); sessionsReady.list.push(ses);
   adSetupSession(ses);
   try { ses.protocol.handle('finder', serveInternal); } catch (e) {}
   ses.setUserAgent(ses.getUserAgent().replace(/Electron\/\S+\s?/, '').replace(/paticle-finder\/\S+\s?/i, '') + ' PaticleFinder/' + app.getVersion());
   // 카메라·마이크·위치·알림 같은 권한은 사이트마다 물어본다. 고른 것은 사이트별로 기억하고(시크릿 창은 이번만), 주소창 자물쇠에서 바꿀 수 있다
-  const persistent = !/^finder-incognito-/.test(ses.__partition || '') && ses === session.fromPartition(PARTITION);
+  const persistent = /^persist:/.test(part || PARTITION);
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     if (PERM_OK.has(permission)) return cb(true);
     if (!PERM_ASK[permission]) return cb(false);
@@ -983,16 +998,19 @@ function makeView(t) {
 
   wc.on('page-title-updated', (_e, title) => { t.title = title; if (!t.W.incognito && DB.history[0] && DB.history[0].url === t.url) { DB.history[0].title = title; saveDB(); } push(); });
   wc.on('page-favicon-updated', (_e, favs) => { t.favicon = (favs || []).find(f => /^https?:|^data:image\//.test(f)) || ''; push();
-    if (!t.W.incognito && /^https?:/.test(t.favicon)) saveIcon(iconHost(wc.getURL()), t.favicon); });
+    if (!t.W.incognito && /^https?:/.test(t.favicon)) saveIcon(iconHost(wc.getURL()), t.favicon).then(ok => { if (ok) iconsChanged(); }); });
   wc.on('did-start-loading', () => { t.loading = true; t.crashed = false; push(); });
-  wc.on('did-stop-loading', () => { t.loading = false; push(); if (isWeb(t.url) && hlLive(t.url).length) hlPush(t); });
+  wc.on('did-stop-loading', () => { t.loading = false; push();
+    if (!t.W.incognito && isWeb(t.url)) { const h = iconHost(t.url); if (h && !DB.icons[h]) setTimeout(() => { if (DB.icons[h]) return; if (/^https?:/.test(t.favicon || '')) saveIcon(h, t.favicon).then(ok => { if (ok) iconsChanged(); else fetchMissingIcon(new URL(t.url).origin); }); else fetchMissingIcon(new URL(t.url).origin); }, 1500); } if (DB.settings.darkSites && !t.darkKey) darkApply(t); if (isWeb(t.url) && hlLive(t.url).length) hlPush(t); });
   wc.on('media-started-playing', () => { t.media = true; t.playing = true; push(); });
   wc.on('media-paused', () => { t.playing = false; push(); });
-  wc.on('did-start-navigation', ev => { try { if (ev.isMainFrame && !ev.isSameDocument) { t.blocked = 0; t.media = false; t.playing = false; } } catch (e) {} });
+  wc.on('did-start-navigation', ev => { try { if (ev.isMainFrame && !ev.isSameDocument) { t.blocked = 0; t.media = false; t.playing = false;
+    if (focusBlocked(ev.url)) { const u = ev.url; t.url = u; t.focusHeld = true; setImmediate(() => { try { wc.loadURL(focusPage(u)).catch(() => {}); } catch (e) {} }); } } } catch (e) {} });
+  wc.on('dom-ready', () => { t.darkKey = null; if (DB.settings.darkSites) darkApply(t); });
   wc.on('did-navigate', (_e, u) => {
     if (String(u).startsWith(READER_PREFIX)) { t.readerOn = true; t.url = t.readerSrc || t.url; push(); return; }
     t.readerOn = false;
-    if (String(u).startsWith(ERR_PREFIX)) return; t.url = u; t.favicon = t.favicon && sameHost(t.favicon, u) ? t.favicon : ''; if (!t.W.incognito) addHistory(u, ''); applySite(t); if (t.rec) recOnNavigate(t, u); push(); });
+    if (String(u).startsWith(ERR_PREFIX)) return; if (String(u).startsWith(FOCUS_PREFIX)) { push(); return; } t.focusHeld = false; t.url = u; t.favicon = t.favicon && sameHost(t.favicon, u) ? t.favicon : ''; if (!t.W.incognito) addHistory(u, ''); applySite(t); if (t.rec) recOnNavigate(t, u); push(); });
   wc.on('did-navigate-in-page', (_e, u, main) => { if (main) { t.url = u; push(); } });
   wc.on('destroyed', () => { clearInterval(t.refreshT); });
   wc.on('did-fail-load', (_e, code, desc, u, main) => {
@@ -1002,7 +1020,7 @@ function makeView(t) {
   });
   wc.on('render-process-gone', (_e, d) => { t.crashed = true; t.loading = false; t.error = { code: 'CRASH', desc: d.reason }; push(); });
   wc.on('before-input-event', (e, input) => onKey(t.W, e, input, t));
-  wc.on('focus', () => { if (t.W.active !== t.id && t.W.split && (t.W.split.a === t.id || t.W.split.b === t.id)) { t.W.active = t.id; sendTabs(t.W); } });
+  wc.on('focus', () => { if (t.W.active !== t.id && inSplit(t.W, t.id)) { t.W.active = t.id; sendTabs(t.W); } });
   wc.on('context-menu', (_e, p) => contextMenu(t.W, t, p));
   wc.on('found-in-page', (_e, r) => send(t.W, 'find-result', { id: t.id, active: r.activeMatchOrdinal, total: r.matches }));
   // 새 창으로 여는 링크(target=_blank, window.open)는 새 탭으로
@@ -1063,20 +1081,54 @@ function loadUrl(t, url) {
   t.view.webContents.loadURL(url).catch(() => {});
 }
 
-// 지금 보여 줄 탭: 화면 분할 중이면 두 개, 아니면 하나
+// 지금 보여 줄 탭: 화면 분할 중이면 2~4개, 아니면 하나
+const inSplit = (W, id) => !!(W.split && W.split.ids.includes(id));
 function visibleTabs(W) {
   const t = W.tabs.get(W.active); if (!t) return [];
   const s = W.split;
-  if (s && (s.a === W.active || s.b === W.active) && W.tabs.has(s.a) && W.tabs.has(s.b)) return [W.tabs.get(s.a), W.tabs.get(s.b)];
+  if (s) { s.ids = s.ids.filter(x => W.tabs.has(x)); if (s.ids.length < 2) W.split = null; }
+  if (W.split && W.split.ids.includes(W.active)) return W.split.ids.map(x => W.tabs.get(x));
   return [t];
 }
+function wake(t) { if (t.lazy) { const u = t.lazy; t.lazy = null; t.sleeping = false; t.loading = true; loadUrl(t, u); } }
+/** 지금 탭과 화면을 나눈다 (최대 4칸). 이미 나뉘어 있으면 한 칸을 더한다 */
 function splitWith(W, id) {
   if (!W.tabs.has(id) || id === W.active) return;
-  const b = W.tabs.get(id); if (b.lazy) { const u = b.lazy; b.lazy = null; b.sleeping = false; b.loading = true; loadUrl(b, u); }
-  W.split = { a: W.active, b: id };
+  if (W.split && W.split.ids.includes(W.active)) {
+    if (W.split.ids.includes(id)) return;
+    if (W.split.ids.length >= 4) { send(W, 'toast', '화면은 최대 4칸까지 나눌 수 있어요.'); return; }
+    W.split.ids.push(id);
+  } else W.split = { ids: [W.active, id], mode: W.split ? W.split.mode : 'auto' };
+  wake(W.tabs.get(id));
   W.layout(); sendTabs(W);
 }
+function splitRemove(W, id) { if (!inSplit(W, id)) return; W.split.ids = W.split.ids.filter(x => x !== id); if (W.split.ids.length < 2) W.split = null; W.layout(); sendTabs(W); }
+/** 지금 탭 오른쪽의 탭들로 n칸을 만든다 */
+function splitN(W, n) {
+  const i = W.order.indexOf(W.active), ids = [W.active];
+  for (let k = 1; ids.length < n && k < W.order.length; k++) { const x = W.order[(i + k) % W.order.length]; if (!ids.includes(x)) ids.push(x); }
+  if (ids.length < 2) { send(W, 'toast', '나눌 탭이 더 필요해요.'); return; }
+  W.split = { ids, mode: W.split ? W.split.mode : 'auto' };
+  for (const x of ids) wake(W.tabs.get(x));
+  W.layout(); sendTabs(W);
+}
+function splitMode(W, m) { if (!W.split) return; W.split.mode = m; W.layout(); }
+function splitSwap(W) { if (!W.split) return; W.split.ids.push(W.split.ids.shift()); W.layout(); sendTabs(W); }
 function endSplit(W) { if (!W.split) return; W.split = null; W.layout(); sendTabs(W); }
+/** 칸 자리 계산: 2칸(좌우/위아래), 3칸(왼쪽 크게 + 오른쪽 둘), 4칸(2×2) */
+function splitRects(n, mode, x, y, w, h) {
+  const G = 2, half = (a) => Math.floor((a - G) / 2);
+  if (n === 2) return mode === 'rows'
+    ? [{ x, y, width: w, height: half(h) }, { x, y: y + half(h) + G, width: w, height: h - half(h) - G }]
+    : [{ x, y, width: half(w), height: h }, { x: x + half(w) + G, y, width: w - half(w) - G, height: h }];
+  if (n === 3) {
+    if (mode === 'cols') { const c = Math.floor((w - 2 * G) / 3); return [0, 1, 2].map(k => ({ x: x + k * (c + G), y, width: k === 2 ? w - 2 * (c + G) : c, height: h })); }
+    const lw = half(w), rw = w - lw - G;
+    return [{ x, y, width: lw, height: h }, { x: x + lw + G, y, width: rw, height: half(h) }, { x: x + lw + G, y: y + half(h) + G, width: rw, height: h - half(h) - G }];
+  }
+  const lw = half(w), th = half(h);
+  return [{ x, y, width: lw, height: th }, { x: x + lw + G, y, width: w - lw - G, height: th }, { x, y: y + th + G, width: lw, height: h - th - G }, { x: x + lw + G, y: y + th + G, width: w - lw - G, height: h - th - G }];
+}
 function activateTab(W, id) {
   const t = W.tabs.get(id); if (!t) return;
   { const prev = W.tabs.get(W.active); if (prev && prev !== t) snapThumb(prev); }
@@ -1090,11 +1142,12 @@ function activateTab(W, id) {
 
 function closeTab(W, id) {
   const t = W.tabs.get(id); if (!t) return;
+  if (TG.host && TG.host.t === t) tgEnd('closed');
   const i = W.order.indexOf(id);
   W.order.splice(i, 1);
   W.tabs.delete(id); cleanGroups(W);
   if (!W.incognito && isWeb(t.url)) { W.closed.push({ url: t.url, title: t.title || '', at: i }); if (W.closed.length > 25) W.closed.shift(); }
-  if (W.split && (W.split.a === id || W.split.b === id)) W.split = null;
+  if (inSplit(W, id)) { W.split.ids = W.split.ids.filter(x => x !== id); if (W.split.ids.length < 2) W.split = null; }
   if (W.shown.has(t.view)) { try { W.win.contentView.removeChildView(t.view); } catch (e) {} W.shown.delete(t.view); }
   try { t.view.webContents.close(); } catch (e) {}
   if (!W.order.length) { if (!W.win.isDestroyed()) W.win.close(); return; }
@@ -1133,7 +1186,7 @@ function detachTab(W, id) {
   const t = W.tabs.get(id); if (!t) return null;
   const i = W.order.indexOf(id);
   W.order.splice(i, 1); W.tabs.delete(id); cleanGroups(W);
-  if (W.split && (W.split.a === id || W.split.b === id)) W.split = null;
+  if (inSplit(W, id)) { W.split.ids = W.split.ids.filter(x => x !== id); if (W.split.ids.length < 2) W.split = null; }
   if (W.shown.has(t.view)) { try { W.win.contentView.removeChildView(t.view); } catch (e) {} W.shown.delete(t.view); }
   if (!W.order.length) { if (!W.win.isDestroyed()) W.win.close(); }
   else { if (W.active === id) activateTab(W, W.order[Math.min(i, W.order.length - 1)]); else { W.layout(); sendTabs(W); } }
@@ -1149,7 +1202,7 @@ function attachTab(W, t, at) {
   activateTab(W, t.id);
   try { if (!W.win.isDestroyed()) { if (W.win.isMinimized()) W.win.restore(); W.win.focus(); } } catch (e) {}
 }
-const canTrade = (A, B) => A && B && A !== B && !A.incognito && !B.incognito;
+const canTrade = (A, B) => A && B && A !== B && !A.incognito && !B.incognito && A.partition === B.partition;
 function moveTabToWindow(W, id, W2, at) {
   if (!canTrade(W, W2) || !W.tabs.has(id)) return;
   const t = detachTab(W, id); if (t) attachTab(W2, t, at);
@@ -1163,7 +1216,7 @@ function moveTabToNewWindow(W, id, pt) {
     createWindow({ incognito: true, url: t.lazy || t.url, bounds }); closeTab(W, id); return;
   }
   detachTab(W, id);
-  createWindow({ adopt: t, bounds });
+  createWindow({ adopt: t, bounds, space: W.space });
 }
 function otherWindows(W) { return [...wins.values()].filter(X => canTrade(W, X) && !X.win.isDestroyed()); }
 function winTitle(X) { const a = X.tabs.get(X.active); return (a && a.title ? a.title.slice(0, 30) : '창') + ' (탭 ' + X.order.length + '개)'; }
@@ -1173,7 +1226,7 @@ function winTitle(X) { const a = X.tabs.get(X.active); return (a && a.title ? a.
    소리가 나는 탭, 보고 있는 탭, 화면 분할 중인 탭, 불러오는 중인 탭은 잠재우지 않는다. */
 function canSleep(W, t) {
   if (!t || t.lazy || !isWeb(t.url) || t.loading || W.active === t.id || W.shown.has(t.view)) return false;
-  if (W.split && (W.split.a === t.id || W.split.b === t.id)) return false;
+  if (inSplit(W, t.id)) return false;
   try { const wc = t.view.webContents; if (wc.isCurrentlyAudible() || wc.isDevToolsOpened()) return false; } catch (e) { return false; }
   return true;
 }
@@ -1226,6 +1279,7 @@ async function capturePageTo(W, t, mode, dest) {
     else png = (await wc.capturePage()).toPNG();
   } catch (e) { send(W, 'toast', mode === 'full' ? '페이지 전체를 찍지 못했어요. 개발자 도구가 열려 있으면 닫고 다시 해 보세요.' : '화면을 찍지 못했어요.'); return; }
   if (!png || !png.length) { send(W, 'toast', '화면을 찍지 못했어요.'); return; }
+  if (dest === 'edit') { capEdit(W, t, png); return; }
   if (dest === 'copy') {
     try { await copyPng(png); send(W, 'toast', '캡처한 그림을 복사했어요. 원하는 곳에 붙여넣으세요.'); }
     catch (e) { send(W, 'toast', '클립보드에 복사하지 못했어요. 파일로 저장해 주세요.'); }
@@ -1242,6 +1296,9 @@ const captureMenu = (W, t) => ({ label: '페이지 캡처', enabled: !!(t && !t.
   { type: 'separator' },
   { label: '페이지 전체 저장', click: () => capturePageTo(W, t, 'full', 'save') },
   { label: '페이지 전체 복사', click: () => capturePageTo(W, t, 'full', 'copy') },
+  { type: 'separator' },
+  { label: '보이는 화면 찍고 편집', accelerator: 'CmdOrCtrl+Shift+E', click: () => capturePageTo(W, t, 'view', 'edit') },
+  { label: '페이지 전체 찍고 편집', click: () => capturePageTo(W, t, 'full', 'edit') },
 ] });
 
 /* ---------------- 탭 그룹: 탭을 색·이름으로 묶고, 접거나 한꺼번에 닫는다 ----------------
@@ -1328,6 +1385,18 @@ function groupMenu(W, gid, pos) {
   ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || 40) });
 }
 
+function splitMenu(W) {
+  const n = W.split ? W.split.ids.length : 1, m = W.split ? W.split.mode : 'auto';
+  return [
+    { label: '2칸', type: 'radio', checked: n === 2, enabled: W.order.length >= 2, click: () => splitN(W, 2) },
+    { label: '3칸', type: 'radio', checked: n === 3, enabled: W.order.length >= 3, click: () => splitN(W, 3) },
+    { label: '4칸', type: 'radio', checked: n === 4, enabled: W.order.length >= 4, click: () => splitN(W, 4) },
+    { type: 'separator' },
+    ...(n === 2 ? [{ label: '좌우로', type: 'radio', checked: m !== 'rows', click: () => splitMode(W, 'auto') }, { label: '위아래로', type: 'radio', checked: m === 'rows', click: () => splitMode(W, 'rows') }] : []),
+    ...(n === 3 ? [{ label: '왼쪽 크게', type: 'radio', checked: m !== 'cols', click: () => splitMode(W, 'auto') }, { label: '세 줄로', type: 'radio', checked: m === 'cols', click: () => splitMode(W, 'cols') }] : []),
+    ...(n > 1 ? [{ label: '칸 자리 돌리기', click: () => splitSwap(W) }, { label: '화면 분할 끝내기', click: () => endSplit(W) }] : []),
+  ];
+}
 function tabMenu(W, id, pos) {
   const t = W.tabs.get(id); if (!t) return;
   const i = W.order.indexOf(id), wc = t.view.webContents;
@@ -1345,14 +1414,16 @@ function tabMenu(W, id, pos) {
     { label: '탭 서랍에 넣기', enabled: !W.incognito && !t.pinned && isWeb(t.lazy || t.url), click: () => toDrawer(W, [id]) },
     { label: '탭 잠재우기 (메모리 아끼기)', enabled: canSleep(W, t), click: () => { if (sleepTab(W, t)) sendTabs(W); } },
     { label: t.pinned ? '고정 해제' : '탭 고정', click: () => setPinned(W, id, !t.pinned) },
-    W.split && (W.split.a === id || W.split.b === id)
-      ? { label: '화면 분할 끝내기', click: () => endSplit(W) }
-      : { label: '지금 탭과 화면 분할', enabled: id !== W.active, click: () => splitWith(W, id) },
+    ...(inSplit(W, id)
+      ? [{ label: '분할 화면에서 빼기', click: () => splitRemove(W, id) }, { label: '화면 분할 끝내기', click: () => endSplit(W) }]
+      : [{ label: inSplit(W, W.active) ? '분할 화면에 추가 (최대 4칸)' : '지금 탭과 화면 분할', enabled: id !== W.active && !(inSplit(W, W.active) && W.split.ids.length >= 4), click: () => splitWith(W, id) }]),
     { label: wc.isAudioMuted() ? '사이트 소리 켜기' : '사이트 소리 끄기', click: () => { wc.setAudioMuted(!wc.isAudioMuted()); sendTabs(W); } },
     { type: 'separator' },
     { label: '탭을 새 창으로 옮기기', enabled: W.order.length > 1, click: () => moveTabToNewWindow(W, id) },
+    { label: '다른 스페이스에서 열기', enabled: !W.incognito && isWeb(t.lazy || t.url), submenu: spaceItems(null, t.lazy || t.url).filter(x => !x.label || !/스페이스 관리/.test(x.label)) },
     { label: '탭을 다른 창으로 옮기기', enabled: otherWindows(W).length > 0, submenu: otherWindows(W).map(X => ({ label: winTitle(X), click: () => moveTabToWindow(W, id, X) })) },
     { type: 'separator' },
+    { label: TG.host && TG.host.t === t ? '함께 보기 관리' : '이 탭 함께 보기 시작', enabled: !W.incognito && isWeb(t.lazy || t.url) && !TG.guest && (!TG.host || TG.host.t === t), click: () => (TG.host ? tgMenu(W, pos) : tgStart(W, t)) },
     { label: '탭 닫기', accelerator: 'CmdOrCtrl+W', click: () => closeTab(W, id) },
     { label: '다른 탭 닫기', enabled: others.length > 0, click: () => { if (W.active !== id) activateTab(W, id); closeMany(W, others); } },
     { label: '오른쪽 탭 닫기', enabled: right.length > 0, click: () => { if (right.includes(W.active)) activateTab(W, id); closeMany(W, right); } },
@@ -1361,21 +1432,30 @@ function tabMenu(W, id, pos) {
   ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || 40) });
 }
 
+/* 탭 아이콘: 저장해 둔 사이트 아이콘(그림 그대로 저장한 것)을 먼저 쓴다.
+   잠든 탭·복원한 탭처럼 아직 페이지를 안 연 탭이나, 아이콘을 늦게 알려 주는 사이트도 아이콘이 바로 보이게 */
+function favOf(t) {
+  const u = t.lazy || t.url;
+  if (t.favicon && /^data:image\//.test(t.favicon)) return t.favicon;
+  const c = DB.icons[iconHost(u)];
+  if (c && c.d) return c.d;
+  return t.favicon || '';
+}
 function tabState(t) {
   const wc = t.view.webContents;
   let canBack = false, canFwd = false, zoom = 1;
   try { canBack = wc.navigationHistory.canGoBack(); canFwd = wc.navigationHistory.canGoForward(); zoom = wc.getZoomFactor(); } catch (e) {}
-  const sp = W_of(t) && W_of(t).split;
-  return { id: t.id, title: t.title, url: t.lazy || t.url, split: sp && (sp.a === t.id || sp.b === t.id) ? (sp.a === t.id ? 'l' : 'r') : '', reader: !!t.readerOn, favicon: t.favicon, bookmarked: isBookmarked(t.lazy || t.url), pinned: !!t.pinned, hl: isWeb(t.url) ? hlLive(t.url).length : 0, rl: inReadlist(t.lazy || t.url), rec: !!t.rec, recN: t.rec ? t.rec.steps.length : 0, macro: t.macro || '', group: t.group || 0, media: !!t.media, playing: !!t.playing, sleeping: !!(t.sleeping && t.lazy), blocked: t.blocked || 0,
+  const sp = W_of(t) && W_of(t).split, si = sp ? sp.ids.indexOf(t.id) : -1;
+  return { id: t.id, title: t.title, url: t.lazy || t.url, split: si >= 0 ? String(si + 1) : '', reader: !!t.readerOn, favicon: favOf(t), bookmarked: isBookmarked(t.lazy || t.url), pinned: !!t.pinned, hl: isWeb(t.url) ? hlLive(t.url).length : 0, rl: inReadlist(t.lazy || t.url), rec: !!t.rec, recN: t.rec ? t.rec.steps.length : 0, macro: t.macro || '', group: t.group || 0, media: !!t.media, playing: !!t.playing, sleeping: !!(t.sleeping && t.lazy), blocked: t.blocked || 0,
     shield: !adEngine ? 'none' : !DB.ad.on ? 'off' : adAllowed(t.lazy || t.url) ? 'allow' : 'on', loading: t.loading, canBack, canFwd, error: t.error || null, crashed: t.crashed, zoom, muted: wc.isAudioMuted(), audible: wc.isCurrentlyAudible() };
 }
 function W_of(t) { if (t && t.W && t.W.tabs.get(t.id) === t) return t.W; for (const W of wins.values()) if (W.tabs.get(t.id) === t) return W; return null; }
 function sendTabs(W) {
   if (!W || !W.win || W.win.isDestroyed()) return;   // 창을 닫는 중에 늦게 온 탭 이벤트는 무시
-  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow });
+  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow, space: (() => { const x = spaceOf(W.space); return x ? { name: x.name, color: x.color } : null; })(), focus: focusOn() ? DB.focus.until : 0, dark: !!DB.settings.darkSites, tg: TG.host ? { code: TG.host.code, n: [...TG.host.peers.values()].filter(p => p.ok).length, mine: TG.host.t.W === W, tab: TG.host.t.id, ctrl: [...TG.host.peers.values()].some(p => p.ok && p.mode === 'ctrl') } : null });
   if (!W.incognito) saveSession();
   const t = W.tabs.get(W.active);
-  if (t) W.win.setTitle((t.title || 'Paticle Finder') + (W.incognito ? ' — 시크릿' : '') + ' - Paticle Finder');
+  if (t) { const x = spaceOf(W.space); W.win.setTitle((t.title || 'Paticle Finder') + (W.incognito ? ' — 시크릿' : x ? ' — ' + x.name : '') + ' - Paticle Finder'); }
 }
 function send(W, ch, data) {
   try { if (!W.ui.webContents.isDestroyed()) W.ui.webContents.send('finder:' + ch, data); } catch (e) {}
@@ -1394,7 +1474,9 @@ function contextMenu(W, t, p) {
   const items = [];
   if (p.linkURL && /^https?:/i.test(p.linkURL)) {
     items.push({ label: '새 탭에서 링크 열기', click: () => newTab(W, p.linkURL, false, t.id) },
-      { label: '링크 주소 복사', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
+      { label: '링크 주소 복사', click: () => clipboard.writeText(p.linkURL) });
+    if (!W.incognito) items.push({ label: '다른 스페이스에서 링크 열기', submenu: spaceItems(null, p.linkURL).filter(x => !x.label || !/스페이스 관리|새 스페이스/.test(x.label)).filter((x, i, a) => !(x.type === 'separator' && i === a.length - 1)) });
+    items.push({ type: 'separator' });
   }
   if (p.selectionText && p.selectionText.trim() && isWeb(t.url) && !W.incognito) items.push({ label: '형광펜 칠하기', submenu: Object.entries(HL_COLORS).map(([k, n]) => ({ label: n, click: () => hlAdd(W, t, k, '') })) }, { label: '형광펜 + 메모 남기기', click: () => { W.ui.webContents.focus(); send(W, 'hl-note', { quote: p.selectionText.slice(0, 200) }); } });
   if (p.selectionText && p.selectionText.trim()) items.push({ label: '선택한 글 읽어 주기', click: () => readAloud(W, t) }, { type: 'separator' });
@@ -1416,6 +1498,7 @@ function contextMenu(W, t, p) {
     items.push({ label: '복사', click: () => wc.copy() }, { label: `${(ENGINES[DB.settings.search] || ENGINES.paticle).name}에서 "${q.length > 20 ? q.slice(0, 20) + '…' : q}" 검색`, click: () => newTab(W, SEARCH(q), true, t.id) }, { type: 'separator' });
   }
   if (isWeb(t.url) || t.readerOn) items.push({ label: t.readerOn ? '읽기 모드 끄기' : '읽기 모드로 보기', click: () => toggleReader(W, t) }, { type: 'separator' });
+  if (DB.settings.darkSites && isWeb(t.url)) items.push({ label: noDark(t.url) ? '이 사이트도 어둡게 하기' : '이 사이트는 어둡게 하지 않기', click: () => darkSiteToggle(t) }, { type: 'separator' });
   items.push(
     { label: '뒤로', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
     { label: '앞으로', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
@@ -1482,6 +1565,7 @@ function onKey(W, e, input, t) {
   else if (k === 'f12' || (c && input.shift && k === 'i')) { if (wc) wc.toggleDevTools(); }
   else if (c && k === 'p') { if (wc) wc.print(); }
   else if (c && input.shift && k === 's') { const T = W.tabs.get(W.active); if (T) capturePageTo(W, T, 'view', 'save'); }
+  else if (c && input.shift && k === 'e') { const T = W.tabs.get(W.active); if (T) capturePageTo(W, T, 'view', 'edit'); }
   else if (c && k === 's') { if (cur) savePage(W, cur); }
   else if (k === 'escape' && t && t.loading) { wc.stop(); }
   else hit = false;
@@ -1868,8 +1952,8 @@ intHandle('session-del', (T, id) => { DB.sessions = DB.sessions.filter(x => x.id
    Finder 는 Paticle 로그인 정보를 갖지 않는다. 로그인된 paticle.com 화면(탭, 또는 잠깐 여는 보이지 않는 화면)에
    정해진 작업만 부탁하고 결과를 받는다. 그 화면이 자기 로그인으로 서버(RLS)에 요청한다. */
 const PJ = { seq: 0, wait: new Map(), ready: new Set(), view: null, idleT: 0 };
-const PJ_TYPES = new Set(['whoami', 'spaces', 'space-share', 'bang-note', 'notifs']);
-ipcMain.on('fs:ready', e => { if (fromPaticle(e)) { PJ.ready.add(e.sender); e.sender.once('destroyed', () => PJ.ready.delete(e.sender)); e.sender.once('did-start-navigation', () => PJ.ready.delete(e.sender)); flushJobs(); } });
+const PJ_TYPES = new Set(['whoami', 'spaces', 'space-share', 'bang-note', 'notifs', 'tg-create', 'tg-lookup', 'tg-open', 'tg-send', 'tg-close']);
+ipcMain.on('fs:ready', e => { if (fromPaticle(e)) { if (/[?&]finder-together=1/.test(e.sender.getURL()) && TG.bview && e.sender === TG.bview.webContents) tgBridgeReady(e.sender); PJ.ready.add(e.sender); e.sender.once('destroyed', () => PJ.ready.delete(e.sender)); e.sender.once('did-start-navigation', () => PJ.ready.delete(e.sender)); flushJobs(); } });
 ipcMain.on('fs:job-done', (e, id, r) => { if (!fromPaticle(e)) return; const w = PJ.wait.get(+id); if (!w) return; PJ.wait.delete(+id); clearTimeout(w.to); w.res(r && typeof r === 'object' ? JSON.parse(JSON.stringify(r)) : { ok: false }); idleBridge(); });
 function bridgeWc(allowHidden) {
   const sides = new Set([...wins.values()].map(X => X.side && X.side.view && X.side.view.webContents).filter(Boolean));
@@ -1884,19 +1968,383 @@ function bridgeWc(allowHidden) {
   return null;
 }
 function idleBridge() { clearTimeout(PJ.idleT); PJ.idleT = setTimeout(() => { if (PJ.view && !PJ.wait.size) { try { PJ.view.webContents.close(); } catch (e) {} PJ.view = null; } }, 60000); }
-function flushJobs() { for (const [id, j] of PJ.wait) if (!j.sent) { const w = bridgeWc(false); if (!w) return; j.sent = true; try { w.send('fs:job', id, j.type, j.payload); } catch (e) {} } }
+function flushJobs() { for (const [id, j] of PJ.wait) if (!j.sent) { if (j.wc && j.wc.isDestroyed()) { PJ.wait.delete(id); clearTimeout(j.to); j.res({ ok: false, msg: 'Paticle 연결이 끊겼어요.' }); continue; } const w = j.wc || bridgeWc(false); if (!w) { if (j.wc) continue; return; } j.sent = true; try { w.send('fs:job', id, j.type, j.payload); } catch (e) {} } }
 function paticleJob(type, payload, opts = {}) {
   if (!PJ_TYPES.has(type)) return Promise.resolve({ ok: false, msg: 'unknown' });
   return new Promise(res => {
     const id = ++PJ.seq;
     const to = setTimeout(() => { PJ.wait.delete(id); res({ ok: false, msg: 'Paticle 에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.' }); idleBridge(); }, opts.timeout || 40000);
-    PJ.wait.set(id, { type, payload: JSON.parse(JSON.stringify(payload || {})), res, to, sent: false });
-    if (bridgeWc(opts.hidden !== false)) flushJobs();
+    PJ.wait.set(id, { type, payload: JSON.parse(JSON.stringify(payload || {})), res, to, sent: false, wc: opts.wc || null });
+    if (opts.wc || bridgeWc(opts.hidden !== false)) flushJobs();
   });
 }
 ipcMain.handle('finder:pjob', (e, type, payload) => { const W = winOf(e); if (!W || W.incognito) return { ok: false, msg: '시크릿 창에서는 쓸 수 없어요.' }; if (!['spaces', 'space-share', 'bang-note', 'notifs', 'whoami'].includes(type)) return { ok: false }; return paticleJob(type, payload); });
 
 /* 알림 센터: 웨어메일 안 읽은 메일 · 메신저·Chat Space 의 최근 메시지 (24시간). 열려 있는 Paticle 화면이 있을 때 10분마다 배지만 새로 고친다 */
+/* ================= 함께 보기 · 함께 하기 (0.5.1 4차) =================
+   호스트가 탭 하나를 공유하면, 참가자는 그 화면을 보고(보기만) 허락받으면 클릭·입력·파일 올리기까지 함께 한다(함께 하기).
+   - 연결 신호(누가 들어오는지, WebRTC 연결 정보)는 Paticle 로그인 화면(숨겨 둔 paticle.com)이 Supabase Realtime 으로 주고받는다.
+     Finder 는 로그인 정보(토큰)를 받지 않는다.
+   - 화면과 입력은 WebRTC 로 컴퓨터끼리 바로 주고받는다 (서버를 거치지 않음).
+   - 안전: 들어올 때마다 호스트가 허락, 비밀번호·카드 번호 칸은 참가자가 못 씀, 비밀번호를 칠 때 화면 가림,
+     복사·붙여넣기는 각자 클립보드, 탭 닫기 같은 브라우저 단축키는 막음, 언제든 내보내기·끝내기. */
+const TG = { bw: null, bview: null, waiters: [], host: null, guest: null, seqPid: 0 };
+const TG_MAX = 4;   // 호스트 말고 최대 4명
+const TG_COLORS = ['#ef4444', '#22a55a', '#f97316', '#8b5cf6', '#0ea5b7', '#ec4899'];
+const tgHex = n => require('crypto').randomBytes(n).toString('hex');
+
+/* 신호용 Paticle 화면 (함께 보기 동안만 숨겨서 띄워 둔다) */
+function tgBridge() {
+  return new Promise(res => {
+    if (TG.bw && !TG.bw.isDestroyed()) return res(TG.bw);
+    TG.waiters.push(res);
+    if (!TG.bview) {
+      const v = new WebContentsView({ webPreferences: { partition: PARTITION, preload: path.join(__dirname, 'internal-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
+      v.webContents.setAudioMuted(true); v.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      v.webContents.on('destroyed', () => { if (TG.bview === v) { TG.bview = null; TG.bw = null; } });
+      v.webContents.loadURL(PATICLE + '/?finder-together=1').catch(() => {});
+      TG.bview = v;
+      setTimeout(() => { if (!TG.bw) for (const f of TG.waiters.splice(0)) f(null); }, 30000);
+    }
+  });
+}
+function tgBridgeReady(wc) { TG.bw = wc; for (const f of TG.waiters.splice(0)) f(wc); }
+function tgBridgeClose() { if (TG.host || TG.guest) return; if (TG.bview) { try { TG.bview.webContents.close(); } catch (e) {} } TG.bview = null; TG.bw = null; }
+async function tgJob(type, payload, timeout) {
+  const bw = await tgBridge();
+  if (!bw) return { ok: false, msg: 'Paticle 에 연결하지 못했어요. 인터넷 연결과 로그인을 확인해 주세요.' };
+  return paticleJob(type, payload, { wc: bw, timeout: timeout || 20000 });
+}
+const tgSend = (id, msg) => tgJob('tg-send', { id, msg });
+
+/* ---------- 호스트 ---------- */
+function tgEngine(H) {
+  const v = new WebContentsView({ webPreferences: { partition: PARTITION, preload: path.join(__dirname, 'internal-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
+  v.webContents.setAudioMuted(true); v.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  v.webContents.loadURL('finder://together/?host=1').catch(() => {});
+  H.engine = v;
+}
+const tgEng = (H, m) => { try { if (H.engine && !H.engine.webContents.isDestroyed()) H.engine.webContents.send('fi-ev:tg', m); } catch (e) {} };
+const tgWinOf = H => (H.t && W_of(H.t)) || H.W;
+function tgPeersInfo(H) { return [...H.peers.values()].filter(p => p.ok).map(p => ({ pid: p.pid, name: p.name, mode: p.mode, color: p.color })); }
+function tgBroadcastUi() { for (const W of wins.values()) sendTabs(W); }
+function tgPushState(H) {
+  const b = H.t.view.getBounds();
+  tgEng(H, { k: 'state', away: !!H.away, privacy: !!H.privacy, w: b.width, h: b.height, host: H.me.name, title: H.t.title || '', url: H.t.url || '', peers: tgPeersInfo(H) });
+}
+async function tgStart(W, t) {
+  if (W.incognito) { send(W, 'toast', '시크릿 창에서는 함께 보기를 할 수 없어요.'); return; }
+  if (!t || !isWeb(t.url)) { send(W, 'toast', '웹 페이지 탭에서만 함께 보기를 시작할 수 있어요.'); return; }
+  if (TG.host) { activateTab(tgWinOf(TG.host), TG.host.t.id); send(W, 'toast', '이미 함께 보기 중이에요. 코드: ' + TG.host.code); return; }
+  if (TG.guest) { send(W, 'toast', '다른 사람의 함께 보기에 참가 중이에요. 먼저 나와 주세요.'); return; }
+  send(W, 'toast', '함께 보기를 준비하고 있어요…');
+  const r = await tgJob('tg-create', { title: String(t.title || '').slice(0, 200) });
+  if (!r || !r.ok) { send(W, 'toast', (r && r.msg) || '함께 보기를 만들지 못했어요.'); tgBridgeClose(); return; }
+  const H = { id: r.id, code: r.code, me: { uid: r.uid, name: r.name || '호스트' }, W, t, peers: new Map(), away: false, privacy: false, lastActor: 'host', lastAt: 0, inj: false, files: [], started: Date.now() };
+  TG.host = H;
+  const o = await tgJob('tg-open', { id: H.id, role: 'host' });
+  if (!o || !o.ok) { send(W, 'toast', (o && o.msg) || '연결하지 못했어요.'); TG.host = null; tgJob('tg-close', { id: H.id, end: true }); tgBridgeClose(); return; }
+  tgEngine(H);
+  tgFrames(H);
+  tgDebugger(H);
+  H.tick = setInterval(() => tgTick(H), 800);
+  H.limitT = setTimeout(() => tgEnd('time'), 6 * 3600e3);
+  try { clipboard.writeText(H.code); } catch (e) {}
+  tgBroadcastUi();
+  send(W, 'toast', `함께 보기를 시작했어요. 참가 코드 ${H.code} 를 복사했어요. 들어오는 사람마다 허락을 물어봐요.`);
+}
+function tgFrames(H) {
+  const wc = H.t.view.webContents;
+  let last = 0, pend = null, pendT = 0;
+  const push = img => {
+    if (TG.host !== H || H.away || H.privacy) return;
+    try {
+      let im = img; const sz = im.getSize(); if (!sz.width || !sz.height) return;
+      if (sz.width > 1600) im = im.resize({ width: 1600 });
+      const buf = im.toJPEG(72); H.lastFrame = Date.now();
+      if (H.engine && !H.engine.webContents.isDestroyed()) H.engine.webContents.send('fi-ev:tgframe', buf);
+    } catch (e) {}
+  };
+  H.frameFn = img => {
+    const now = Date.now();
+    if (now - last >= 70) { last = now; push(img); return; }
+    pend = img; if (!pendT) pendT = setTimeout(() => { pendT = 0; if (pend) { last = Date.now(); push(pend); pend = null; } }, 70);
+  };
+  try { wc.beginFrameSubscription(false, H.frameFn); H.frameWc = wc; } catch (e) {}
+}
+function tgFramesStop(H) { try { if (H.frameWc && !H.frameWc.isDestroyed()) H.frameWc.endFrameSubscription(); } catch (e) {} H.frameWc = null; }
+async function tgSnap(H) { try { const img = await H.t.view.webContents.capturePage(); if (img && !img.isEmpty()) H.frameFn(img); } catch (e) {} }
+const TG_PRIV_JS = `(()=>{const a=document.activeElement;return !!(a&&(String(a.type||'').toLowerCase()==='password'||/^cc-/i.test(a.getAttribute&&a.getAttribute('autocomplete')||'')))})()`;
+async function tgTick(H) {
+  if (TG.host !== H) return;
+  const t = H.t, W = tgWinOf(H);
+  if (!W || !W.tabs.has(t.id)) { tgEnd('closed'); return; }
+  if (t.view.webContents !== H.frameWc) { tgFramesStop(H); tgFrames(H); tgDebugger(H); }   // 탭 절전에서 깨어나 화면이 새로 만들어진 경우
+  const away = !W.shown.has(t.view) || W.win.isMinimized() || !isWeb(t.url);
+  let priv = false;
+  if (!away) { try { priv = !!(await t.view.webContents.executeJavaScriptInIsolatedWorld(1040, [{ code: TG_PRIV_JS }])); } catch (e) {} }
+  const ch = away !== H.away || priv !== H.privacy;
+  H.away = away; H.privacy = priv;
+  if (ch) { tgPushState(H); if (!away && !priv) tgSnap(H); }
+  else if (!away && !priv && Date.now() - (H.lastFrame || 0) > 2500) tgSnap(H);   // 화면이 멈춰 있어도 가끔 다시 보내서 새로 들어온 사람도 보이게
+  const b = t.view.getBounds(); if (b.width !== H.bw || b.height !== H.bh) { H.bw = b.width; H.bh = b.height; tgPushState(H); }
+}
+async function tgAsk(H, from, pid) {
+  const W = tgWinOf(H);
+  const r = await dialog.showMessageBox(W.win, { type: 'question', buttons: ['함께 하기 허용', '보기만 허용', '거절'], defaultId: 1, cancelId: 2, noLink: true, title: '함께 보기',
+    message: `${from.name || '이름 없는 사람'} 님이 함께 보기에 들어오려고 해요.`,
+    detail: `공유하는 탭: ${H.t.title || H.t.url}\n\n· 보기만: 이 탭 화면만 봐요.\n· 함께 하기: 이 탭에서 클릭·입력·파일 올리기를 할 수 있어요. 비밀번호·카드 번호 칸에는 못 쓰고, 내 클립보드는 못 봐요.\n언제든 주소창 옆 '함께' 단추에서 바꾸거나 내보낼 수 있어요.` });
+  return r.response === 0 ? 'ctrl' : r.response === 1 ? 'view' : '';
+}
+async function tgHostSignal(H, m) {
+  const pid = String(m.pid || ''); if (!/^[0-9a-f]{12}$/.test(pid)) return;
+  const from = { uid: String(m.from && m.from.uid || ''), name: String(m.from && m.from.name || '').slice(0, 40) };
+  if (m.k === 'join') {
+    if (H.peers.has(pid)) return;
+    if ([...H.peers.values()].filter(p => p.ok).length >= TG_MAX) { tgSend(H.id, { k: 'deny', to: pid, why: 'full' }); return; }
+    const p = { pid, uid: from.uid, name: from.name || '참가자', mode: '', ok: false, color: TG_COLORS[(TG.seqPid++) % TG_COLORS.length] };
+    H.peers.set(pid, p);
+    const mode = await tgAsk(H, from, pid);
+    if (TG.host !== H || H.peers.get(pid) !== p) return;
+    if (!mode) { H.peers.delete(pid); tgSend(H.id, { k: 'deny', to: pid }); return; }
+    p.mode = mode; p.ok = true;
+    await tgSend(H.id, { k: 'approved', to: pid, mode, host: H.me.name, title: H.t.title || '' });
+    tgEng(H, { k: 'peer-add', pid, name: p.name, mode, color: p.color });
+    tgPushState(H); tgSnap(H); tgBroadcastUi();
+    send(tgWinOf(H), 'toast', `${p.name} 님이 들어왔어요 (${mode === 'ctrl' ? '함께 하기' : '보기만'}).`);
+    return;
+  }
+  const p = H.peers.get(pid); if (!p) return;
+  if (m.k === 'answer' || m.k === 'ice') { if (p.ok) tgEng(H, { k: 'sig', pid, m: { k: m.k, sdp: m.sdp, cand: m.cand } }); }
+  else if (m.k === 'leave') { tgDrop(H, pid, false); }
+  else if (m.k === 'ctrl-req' && p.ok && p.mode === 'view' && !p.asking) {
+    p.asking = true;
+    const r = await dialog.showMessageBox(tgWinOf(H).win, { type: 'question', buttons: ['허용', '거절'], defaultId: 1, cancelId: 1, title: '함께 하기', message: `${p.name} 님이 이 탭을 함께 조작하고 싶어 해요.`, detail: '허용하면 클릭·입력·파일 올리기를 할 수 있어요. 비밀번호·카드 번호 칸에는 못 써요.' });
+    p.asking = false;
+    if (r.response === 0 && H.peers.get(pid) === p) tgMode(H, pid, 'ctrl'); else tgSend(H.id, { k: 'mode', to: pid, mode: p.mode, denied: true });
+  }
+}
+function tgMode(H, pid, mode) {
+  const p = H.peers.get(pid); if (!p || !p.ok) return;
+  p.mode = mode === 'ctrl' ? 'ctrl' : 'view';
+  tgSend(H.id, { k: 'mode', to: pid, mode: p.mode });
+  tgEng(H, { k: 'peer-mode', pid, mode: p.mode });
+  tgPushState(H); tgBroadcastUi();
+  if (p.mode === 'view') tgCursor(H, pid, null);
+}
+function tgDrop(H, pid, kick) {
+  const p = H.peers.get(pid); if (!p) return;
+  H.peers.delete(pid);
+  if (kick) tgSend(H.id, { k: 'kick', to: pid });
+  tgEng(H, { k: 'peer-del', pid });
+  tgCursor(H, pid, null);
+  tgPushState(H); tgBroadcastUi();
+  if (p.ok) send(tgWinOf(H), 'toast', `${p.name} 님이 ${kick ? '나갔어요 (내보냄)' : '나갔어요'}.`);
+}
+async function tgEnd(why) {
+  const H = TG.host; if (!H) return;
+  TG.host = null;
+  clearInterval(H.tick); clearTimeout(H.limitT); clearTimeout(H.restoreT);
+  tgFramesStop(H);
+  try { const d = H.t.view.webContents.debugger; if (H.dbgFn) d.removeListener('message', H.dbgFn); if (H.dbgOwn && d.isAttached()) d.detach(); } catch (e) {}
+  try { H.t.view.webContents.executeJavaScriptInIsolatedWorld(1040, [{ code: `(()=>{const h=document.getElementById('__finder_tg');if(h)h.remove();window.__tgF={};})()` }]).catch(() => {}); } catch (e) {}
+  await tgSend(H.id, { k: 'end' }).catch(() => {});
+  tgJob('tg-close', { id: H.id, end: true }).finally(() => setTimeout(tgBridgeClose, 1500));
+  try { if (H.engine) H.engine.webContents.close(); } catch (e) {}
+  for (const f of H.files) { try { fs.rmSync(f, { recursive: true, force: true }); } catch (e) {} }
+  tgBroadcastUi();
+  const W = tgWinOf(H); if (W && W.win && !W.win.isDestroyed()) send(W, 'toast', why === 'closed' ? '공유하던 탭을 닫아서 함께 보기를 끝냈어요.' : why === 'time' ? '6시간이 지나 함께 보기를 끝냈어요.' : '함께 보기를 끝냈어요.');
+}
+
+/* 참가자 입력을 호스트 탭에 넣는다 (함께 하기인 사람만) */
+const TG_KEYS = new Set(['Enter', 'Backspace', 'Delete', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Space']);
+const TG_KEYCODE = { Space: ' ', Enter: 'Return' };
+async function tgGuard(H, pid) {
+  const code = `(()=>{const M=window.__tgF||(window.__tgF={});const e=M[${JSON.stringify(pid)}];if(e&&e.isConnected&&document.activeElement!==e){try{e.focus({preventScroll:true})}catch(x){}}return ${TG_PRIV_JS};})()`;
+  try { return !(await H.t.view.webContents.executeJavaScriptInIsolatedWorld(1040, [{ code }])); } catch (e) { return false; }
+}
+const tgRemember = (H, who) => setTimeout(() => { try { H.t.view.webContents.executeJavaScriptInIsolatedWorld(1040, [{ code: `((window.__tgF||(window.__tgF={}))[${JSON.stringify(who)}]=document.activeElement,0)` }]).catch(() => {}); } catch (e) {} }, 60);
+function tgRestoreHostSoon(H) {
+  clearTimeout(H.restoreT);
+  H.restoreT = setTimeout(() => { if (TG.host !== H) return; H.lastActor = 'host'; try { H.t.view.webContents.executeJavaScriptInIsolatedWorld(1040, [{ code: `(()=>{const e=(window.__tgF||{}).host;if(e&&e.isConnected&&document.activeElement!==e)try{e.focus({preventScroll:true})}catch(x){}})()` }]).catch(() => {}); } catch (e) {} }, 1500);
+}
+function tgInject(H, ev) { H.injAt = Date.now(); H.inj = true; try { H.t.view.webContents.sendInputEvent(ev); } catch (e) {} H.inj = false; }
+const tgDeny = (H, pid, msg) => tgEng(H, { k: 'notice', pid, msg });
+async function tgInput(H, pid, e) {
+  const p = H.peers.get(pid);
+  if (!p || !p.ok || !e || typeof e !== 'object') return;
+  const b = H.t.view.getBounds(), z = (() => { try { return H.t.view.webContents.getZoomFactor(); } catch (x) { return 1; } })();
+  const x = Math.round(Math.max(0, Math.min(1, +e.x || 0)) * b.width), y = Math.round(Math.max(0, Math.min(1, +e.y || 0)) * b.height);
+  if (e.t === 'move' || e.t === 'cursor') { tgCursor(H, pid, { x: x / z, y: y / z }); if (p.mode !== 'ctrl' || e.t === 'cursor' || H.away) return; }
+  if (p.mode !== 'ctrl') return;
+  if (H.away) { if (e.t !== 'move') tgDeny(H, pid, '호스트가 다른 탭을 보고 있어서 잠시 조작할 수 없어요.'); return; }
+  if (H.privacy && (e.t === 'key' || e.t === 'text')) { tgDeny(H, pid, '비밀번호 칸이 선택돼 있어서 입력할 수 없어요. 다른 곳을 눌러 주세요.'); return; }   // 화면이 가려져도 클릭은 돼서 비밀번호 칸에서 빠져나올 수 있다
+  const mods = []; if (e.shift) mods.push('shift');
+  if (e.t === 'move') tgInject(H, { type: 'mouseMove', x, y, modifiers: mods });
+  else if (e.t === 'down' || e.t === 'up') {
+    if (e.t === 'down') { H.lastActor = pid; H.lastAt = Date.now(); }
+    tgInject(H, { type: e.t === 'down' ? 'mouseDown' : 'mouseUp', x, y, button: 'left', clickCount: Math.max(1, Math.min(3, e.n | 0 || 1)), modifiers: mods });
+    if (e.t === 'up') tgRemember(H, pid);
+    tgRestoreHostSoon(H);
+  } else if (e.t === 'wheel') {
+    tgInject(H, { type: 'mouseWheel', x, y, deltaX: -Math.max(-2000, Math.min(2000, +e.dx || 0)), deltaY: -Math.max(-2000, Math.min(2000, +e.dy || 0)), canScroll: true });
+  } else if (e.t === 'key') {
+    const k = String(e.key || '');
+    const ctrl = !!e.ctrl && ['a', 'z', 'y'].includes(k.toLowerCase());
+    if (!TG_KEYS.has(k) && !ctrl) return;   // 브라우저 단축키(탭 닫기 등)·복사·붙여넣기는 넘기지 않는다
+    H.lastActor = pid; H.lastAt = Date.now();
+    if (!(await tgGuard(H, pid))) { tgDeny(H, pid, '비밀번호·카드 번호 칸에는 참가자가 입력할 수 없어요.'); return; }
+    if (ctrl) mods.push('control');
+    const kc = TG_KEYCODE[k] || k;
+    tgInject(H, { type: 'keyDown', keyCode: kc, modifiers: mods });
+    if (k === 'Enter') tgInject(H, { type: 'char', keyCode: '\r', modifiers: mods });
+    if (k === 'Space') tgInject(H, { type: 'char', keyCode: ' ', modifiers: mods });
+    tgInject(H, { type: 'keyUp', keyCode: kc, modifiers: mods });
+    tgRestoreHostSoon(H);
+  } else if (e.t === 'text') {
+    const s = String(e.s || '').slice(0, 4000); if (!s) return;
+    H.lastActor = pid; H.lastAt = Date.now();
+    if (!(await tgGuard(H, pid))) { tgDeny(H, pid, '비밀번호·카드 번호 칸에는 참가자가 입력할 수 없어요.'); return; }
+    try { await H.t.view.webContents.insertText(s); } catch (x) {}
+    tgRestoreHostSoon(H);
+  }
+}
+/* 참가자 커서를 호스트 탭 위에 그린다 (페이지와 따로 노는 그림자 상자, 클릭을 막지 않음) */
+function tgCursor(H, pid, pos) {
+  const p = H.peers.get(pid);
+  const now = Date.now(); if (pos && p && now - (p.curAt || 0) < 50) return; if (p) p.curAt = now;
+  const d = pos && p ? JSON.stringify({ id: pid, x: Math.round(pos.x), y: Math.round(pos.y), n: p.name, c: p.color }) : JSON.stringify({ id: pid, del: 1 });
+  const code = `(()=>{const d=${d};let h=document.getElementById('__finder_tg');if(!h){if(d.del)return;h=document.createElement('div');h.id='__finder_tg';h.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483647';h.attachShadow({mode:'open'});(document.body||document.documentElement).appendChild(h);}
+const r=h.shadowRoot;let c=r.getElementById('c'+d.id);if(d.del){if(c)c.remove();return;}
+if(!c){c=document.createElement('div');c.id='c'+d.id;c.style.cssText='position:fixed;left:0;top:0;transition:transform .06s linear;font:600 11px system-ui,sans-serif';c.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 3l7 17 2.5-7L21 10z" stroke="#fff" stroke-width="1.5"/></svg><span></span>';r.appendChild(c);}
+c.querySelector('path').setAttribute('fill',d.c);const s=c.querySelector('span');s.textContent=d.n;s.style.cssText='display:inline-block;margin-left:2px;padding:1px 6px;border-radius:8px;color:#fff;background:'+d.c;c.style.transform='translate('+d.x+'px,'+d.y+'px)';})()`;
+  try { H.t.view.webContents.executeJavaScriptInIsolatedWorld(1041, [{ code }]).catch(() => {}); } catch (e) {}
+}
+/* 파일 고르기 창을 가로채서, 누른 사람이 참가자면 그 사람 컴퓨터에서 고르게 한다 */
+function tgDebugger(H) {
+  const wc = H.t.view.webContents, d = wc.debugger;
+  try { if (!d.isAttached()) { d.attach('1.3'); H.dbgOwn = true; } } catch (e) { return; }
+  if (H.dbgFn) { try { d.removeListener('message', H.dbgFn); } catch (e) {} }
+  H.dbgFn = (_e, method, params) => { if (method === 'Page.fileChooserOpened') tgChooser(H, params || {}); };
+  d.on('message', H.dbgFn);
+  if (H.inWc !== wc) { H.inWc = wc; wc.on('input-event', (_e, ev) => { if (TG.host !== H || !ev || ev.type !== 'mouseDown' || Date.now() - (H.injAt || 0) < 200) return; H.lastActor = 'host'; H.lastAt = Date.now(); tgRemember(H, 'host'); }); }
+  d.sendCommand('Page.enable').then(() => d.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true })).catch(() => {});
+}
+async function tgChooser(H, prm) {
+  const multi = prm.mode === 'selectMultiple', fid = prm.backendNodeId;
+  const who = H.lastActor !== 'host' && Date.now() - H.lastAt < 3000 && H.peers.get(H.lastActor) && H.peers.get(H.lastActor).mode === 'ctrl' ? H.lastActor : 'host';
+  if (who === 'host') {
+    const r = await dialog.showOpenDialog(tgWinOf(H).win, { properties: multi ? ['openFile', 'multiSelections'] : ['openFile'] });
+    if (!r.canceled && r.filePaths.length) tgSetFiles(H, fid, r.filePaths);
+    return;
+  }
+  tgEng(H, { k: 'file-req', pid: who, fid, multi });
+  send(tgWinOf(H), 'toast', `${H.peers.get(who).name} 님이 자기 컴퓨터에서 파일을 고르고 있어요.`);
+}
+function tgSetFiles(H, fid, files) {
+  const d = H.t.view.webContents.debugger;
+  if (!fid || !d.isAttached()) return Promise.resolve(false);
+  return d.sendCommand('DOM.setFileInputFiles', { files, backendNodeId: fid }).then(() => true).catch(() => false);
+}
+const TG_FILE_MAX = 25 * 1024 * 1024;
+async function tgFiles(H, pid, fid, list) {
+  const p = H.peers.get(pid); if (!p || p.mode !== 'ctrl' || !Array.isArray(list) || !list.length) return false;
+  const dir = path.join(app.getPath('temp'), 'finder-together', tgHex(6));
+  fs.mkdirSync(dir, { recursive: true }); H.files.push(dir);
+  const out = [];
+  for (const f of list.slice(0, 10)) {
+    const buf = f && f.data ? Buffer.from(f.data) : null;
+    if (!buf || buf.length > TG_FILE_MAX) continue;
+    const name = path.basename(String(f.name || 'file')).replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').slice(0, 120) || 'file';
+    const sub = path.join(dir, String(out.length)); fs.mkdirSync(sub, { recursive: true });   // 사이트에는 원래 파일 이름 그대로 올라가게 파일마다 폴더를 따로
+    const fp = path.join(sub, name); fs.writeFileSync(fp, buf); out.push(fp);
+  }
+  if (!out.length) return false;
+  const ok = await tgSetFiles(H, +fid, out);
+  if (ok) send(tgWinOf(H), 'toast', `${p.name} 님이 파일 ${out.length}개를 넣었어요.`);
+  return ok;
+}
+function tgMenu(W, pos) {
+  const H = TG.host; if (!H) return;
+  const peers = [...H.peers.values()].filter(p => p.ok);
+  Menu.buildFromTemplate([
+    { label: `참가 코드 ${H.code} 복사`, click: () => { clipboard.writeText(H.code); send(W, 'toast', '참가 코드를 복사했어요.'); } },
+    { label: '공유 중인 탭으로 가기', click: () => { const X = tgWinOf(H); activateTab(X, H.t.id); X.win.focus(); } },
+    { type: 'separator' },
+    ...(peers.length ? peers.map(p => ({ label: `${p.name} · ${p.mode === 'ctrl' ? '함께 하기' : '보기만'}`, submenu: [
+      { label: '함께 하기 (조작 허용)', type: 'radio', checked: p.mode === 'ctrl', click: () => tgMode(H, p.pid, 'ctrl') },
+      { label: '보기만', type: 'radio', checked: p.mode === 'view', click: () => tgMode(H, p.pid, 'view') },
+      { type: 'separator' }, { label: '내보내기', click: () => tgDrop(H, p.pid, true) },
+    ] })) : [{ label: '아직 들어온 사람이 없어요', enabled: false }]),
+    { type: 'separator' },
+    { label: '모두 보기만으로', enabled: peers.some(p => p.mode === 'ctrl'), click: () => peers.forEach(p => tgMode(H, p.pid, 'view')) },
+    { label: '함께 보기 끝내기', click: () => tgEnd('stop') },
+  ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || TOP) });
+}
+
+/* ---------- 참가자 ---------- */
+function tgOpenViewer(W, code) { const u = 'finder://together/' + (code ? '#' + String(code).toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6) : ''); newTab(W, u, true); }
+async function tgJoin(wc, code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
+  if (code.length !== 6) return { ok: false, msg: '참가 코드 6자리를 넣어 주세요.' };
+  if (TG.host) return { ok: false, msg: '함께 보기를 공유하는 중에는 참가할 수 없어요.' };
+  if (TG.guest && TG.guest.wc !== wc) return { ok: false, msg: '이미 다른 함께 보기에 참가 중이에요.' };
+  const T = tabByWc(wc); if (!T || T.W.incognito) return { ok: false, msg: '시크릿 창에서는 참가할 수 없어요.' };
+  const r = await tgJob('tg-lookup', { code });
+  if (!r || !r.ok) { tgBridgeClose(); return { ok: false, msg: (r && r.msg) || '그 코드의 함께 보기를 찾지 못했어요.' }; }
+  const G = { id: r.id, code, pid: tgHex(6), wc, host: r.host_name || '호스트', title: r.title || '' };
+  TG.guest = G;
+  const o = await tgJob('tg-open', { id: G.id, role: 'guest' });
+  if (!o || !o.ok) { TG.guest = null; tgBridgeClose(); return { ok: false, msg: (o && o.msg) || '연결하지 못했어요.' }; }
+  wc.once('destroyed', () => tgLeave(wc));
+  wc.once('did-start-navigation', () => tgLeave(wc));
+  await tgSend(G.id, { k: 'join', to: 'host', pid: G.pid });
+  return { ok: true, host: G.host, title: G.title, pid: G.pid, me: o.name || '' };
+}
+function tgLeave(wc) {
+  const G = TG.guest; if (!G || (wc && G.wc !== wc)) return;
+  TG.guest = null;
+  tgSend(G.id, { k: 'leave', to: 'host', pid: G.pid }).catch(() => {}).finally(() => { tgJob('tg-close', { id: G.id }); setTimeout(tgBridgeClose, 1500); });
+}
+function tgGuestSignal(G, m) {
+  if (m.k !== 'end' && m.to !== G.pid) return;
+  try { if (!G.wc.isDestroyed()) G.wc.send('fi-ev:tg', { k: m.k, mode: m.mode, sdp: m.sdp, cand: m.cand, why: m.why, host: m.host, title: m.title, denied: !!m.denied }); } catch (e) {}
+  if (m.k === 'end' || m.k === 'kick' || m.k === 'deny') { TG.guest = null; tgJob('tg-close', { id: G.id }); setTimeout(tgBridgeClose, 1500); }
+}
+function tgOnSignal(id, m) {
+  if (!m || typeof m !== 'object') return;
+  if (TG.host && TG.host.id === id) { if (m.to === 'host') tgHostSignal(TG.host, m); return; }
+  if (TG.guest && TG.guest.id === id) tgGuestSignal(TG.guest, m);
+}
+
+/* together 화면(호스트 엔진 · 참가자 화면)이 부르는 기능 */
+function tgIpc(ch, fn) {
+  ipcMain.handle('fi:' + ch, async (e, ...a) => {
+    const f = e.senderFrame; if (!f || f.parent || !/^finder:\/\/together\//i.test(f.url || '')) throw new Error('denied');
+    return fn(e.sender, ...a);
+  });
+}
+tgIpc('tg-role', wc => {
+  if (TG.host && TG.host.engine && TG.host.engine.webContents === wc) return { role: 'host', me: TG.host.me.name, code: TG.host.code };
+  return { role: 'viewer', busy: !!(TG.guest && TG.guest.wc !== wc), hosting: !!TG.host };
+});
+tgIpc('tg-join', (wc, code) => tgJoin(wc, code));
+tgIpc('tg-leave', wc => { tgLeave(wc); return true; });
+tgIpc('tg-signal', (wc, m) => {
+  if (!m || typeof m !== 'object') return false;
+  const H = TG.host, G = TG.guest;
+  const msg = { k: String(m.k || ''), sdp: typeof m.sdp === 'string' ? m.sdp.slice(0, 20000) : undefined, cand: m.cand && typeof m.cand === 'object' ? m.cand : undefined };
+  if (!['offer', 'answer', 'ice', 'ctrl-req'].includes(msg.k)) return false;
+  if (H && H.engine && H.engine.webContents === wc) { const pid = String(m.to || ''); if (!H.peers.has(pid) || !['offer', 'ice'].includes(msg.k)) return false; tgSend(H.id, { ...msg, to: pid }); return true; }
+  if (G && G.wc === wc) { if (!['answer', 'ice', 'ctrl-req'].includes(msg.k)) return false; tgSend(G.id, { ...msg, to: 'host', pid: G.pid }); return true; }
+  return false;
+});
+tgIpc('tg-input', (wc, pid, ev) => { const H = TG.host; if (H && H.engine && H.engine.webContents === wc) tgInput(H, String(pid), ev); return true; });
+tgIpc('tg-files', (wc, pid, fid, list) => { const H = TG.host; if (!(H && H.engine && H.engine.webContents === wc)) return false; return tgFiles(H, String(pid), fid, list); });
+tgIpc('tg-peer-down', (wc, pid) => { const H = TG.host; if (H && H.engine && H.engine.webContents === wc) tgDrop(H, String(pid), false); return true; });
+ipcMain.on('fs:tg-event', (e, id, m) => { if (TG.bw && e.sender === TG.bw && fromPaticle(e)) tgOnSignal(String(id), m); });
+ipcMain.on('finder:tg-menu', (e, pos) => { const W = winOf(e); if (W) tgMenu(W, pos); });
+
 let NOTIF = { at: 0, data: null };
 async function notifRefresh(hidden) {
   const r = await paticleJob('notifs', {}, { hidden: !!hidden, timeout: hidden ? 40000 : 15000 });
@@ -1963,6 +2411,263 @@ ipcMain.on('finder:rl-toggle', e => { const W = winOf(e); if (W) rlToggle(W, W.t
 
 /* ---------------- 명령 팔레트 (Ctrl+K) · 탭 검색 (Ctrl+Shift+A) ----------------
    열린 탭(모든 일반 창), 최근에 닫은 탭, 북마크, 방문 기록, Finder 기능을 한 칸에서 찾아 실행한다. */
+/* ================= 0.5.0 3차: 스페이스 · 집중 모드 · 모든 사이트 어둡게 · 웹 패널 · 앱으로 설치 · 캡처 편집 ================= */
+
+/* ---- 스페이스: 로그인·쿠키·사이트 저장공간을 따로 쓰는 창 (북마크·방문 기록은 같이 쓴다) ---- */
+const SPACE_MAX = 8;
+const spacePart = id => (id ? 'persist:finder-sp-' + id : PARTITION);
+const spaceOf = id => (id && DB.spaces.find(s => s.id === id)) || null;
+const spaceColor = c => (GCOLORS.some(g => g.k === c) ? c : 'blue');
+function spaceAdd(name, color) {
+  if (DB.spaces.length >= SPACE_MAX) return null;
+  const used = new Set(DB.spaces.map(s => s.color));
+  const s = { id: require('crypto').randomBytes(4).toString('hex'), name: String(name || '').trim().slice(0, 24) || '스페이스 ' + (DB.spaces.length + 1),
+    color: GCOLORS.some(g => g.k === color) ? color : (GCOLORS.find(g => !used.has(g.k)) || GCOLORS[0]).k };
+  DB.spaces.push(s); saveDB(); return s;
+}
+function spaceSet(id, patch) {
+  const s = spaceOf(id); if (!s || !patch) return false;
+  if (typeof patch.name === 'string') s.name = patch.name.trim().slice(0, 24) || s.name;
+  if (patch.color) s.color = spaceColor(patch.color);
+  saveDB();
+  for (const W of wins.values()) if (W.space === id) sendTabs(W);
+  return true;
+}
+async function spaceDel(id, parentWin) {
+  const s = spaceOf(id); if (!s) return false;
+  const opts = { type: 'warning', buttons: ['삭제', '취소'], defaultId: 1, cancelId: 1, title: '스페이스 삭제', message: `'${s.name}' 스페이스를 지울까요?`, detail: '이 스페이스의 창을 닫고, 이 스페이스에 남은 로그인·쿠키·사이트 데이터를 모두 지워요. 북마크와 방문 기록은 그대로예요.' };
+  const r = await (parentWin ? dialog.showMessageBox(parentWin, opts) : dialog.showMessageBox(opts));
+  if (r.response !== 0) return false;
+  for (const W of [...wins.values()]) if (W.space === id) { try { W.win.close(); } catch (e) {} }
+  for (const a of DB.apps) if (a.space === id) a.space = '';
+  DB.spaces = DB.spaces.filter(x => x.id !== id); saveDB();
+  try { const ses = session.fromPartition(spacePart(id)); await ses.clearStorageData(); await ses.clearCache(); } catch (e) {}
+  return true;
+}
+/** 그 스페이스의 창이 있으면 새 탭으로, 없으면 새 창으로 연다 */
+function spaceOpen(id, url) {
+  id = spaceOf(id) ? id : '';
+  const W = [...wins.values()].find(X => !X.incognito && (X.space || '') === id && !X.win.isDestroyed());
+  if (W) { newTab(W, url || newTabUrl(), true); if (W.win.isMinimized()) W.win.restore(); W.win.focus(); return W; }
+  return createWindow({ space: id, url: url || newTabUrl() });
+}
+function spaceItems(W, url) {
+  const cur = W ? W.space || '' : null;
+  const go = id => () => spaceOpen(id, url);
+  return [
+    { label: '기본 스페이스' + (cur === '' ? ' (이 창)' : ''), click: go('') },
+    ...DB.spaces.map(s => ({ label: s.name + ' · ' + ((GCOLORS.find(c => c.k === s.color) || {}).n || '') + (cur === s.id ? ' (이 창)' : ''), click: go(s.id) })),
+    { type: 'separator' },
+    { label: '새 스페이스 만들기', enabled: DB.spaces.length < SPACE_MAX, click: () => { const s = spaceAdd(); if (s) { spaceOpen(s.id, url); } } },
+    { label: '스페이스 관리', click: () => { const X = W || [...wins.values()][0]; if (X) openInternal(X, 'settings'); } },
+  ];
+}
+function spaceMenu(W, pos) {
+  Menu.buildFromTemplate(spaceItems(W, null)).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || TOP) });
+}
+
+/* ---- 집중 모드: 정한 시간 동안 딴짓 사이트를 막는다 ---- */
+const FOCUS_DEF = ['youtube.com', 'instagram.com', 'tiktok.com', 'x.com', 'twitter.com', 'facebook.com', 'threads.net', 'netflix.com', 'twitch.tv', 'reddit.com', 'chzzk.naver.com', 'sooplive.co.kr', 'afreecatv.com', 'tving.com', 'wavve.com', 'coupangplay.com', 'disneyplus.com', 'comic.naver.com', 'webtoon.kakao.com'];
+const FOCUS_PREFIX = 'data:text/html;charset=utf-8,%3C!--finder-focus';
+const focusOn = () => DB.focus.until > Date.now();
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; } };
+function focusBlocked(u) {
+  if (!focusOn() || !isWeb(u)) return false;
+  const h = hostOf(u); return !!h && DB.focus.block.some(b => h === b || h.endsWith('.' + b));
+}
+function focusPage(u) {
+  const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const d = new Date(DB.focus.until), end = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const html = `<!--finder-focus--><!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>집중하는 중</title><style>body{font-family:system-ui,'Malgun Gothic',sans-serif;background:#0f1115;color:#e8eaed;display:flex;align-items:center;justify-content:center;min-height:92vh;margin:0}.b{max-width:520px;padding:28px;text-align:center}.r{width:72px;height:72px;margin:0 auto 18px;border-radius:50%;border:6px solid #3b82f6;border-right-color:transparent;transform:rotate(-45deg)}h1{font-size:24px;margin:0 0 10px}p{color:#9aa0a6;line-height:1.7;margin:0}b{color:#e8eaed}</style></head><body><div class="b"><div class="r"></div><h1>지금은 집중하는 시간이에요</h1><p><b>${esc(hostOf(u))}</b> 는 집중 모드가 끝나는 <b>${end}</b> 까지 쉬어 가요.<br>끝나면 이 탭이 원래 페이지로 돌아가요. 일찍 끝내려면 주소창 오른쪽의 집중 단추를 누르세요.</p></div></body></html>`;
+  return FOCUS_PREFIX + encodeURIComponent(html.slice('<!--finder-focus'.length));
+}
+let focusT = 0;
+function focusSchedule() { clearTimeout(focusT); if (focusOn()) focusT = setTimeout(() => focusStop(true), Math.min(DB.focus.until - Date.now(), 2 ** 31 - 1)); }
+function focusBroadcast() { for (const W of wins.values()) sendTabs(W); }
+function focusStart(mins) {
+  mins = Math.max(5, Math.min(480, Math.round(+mins || 25)));
+  DB.focus.until = Date.now() + mins * 60000; DB.focus.mins = mins; saveDB();
+  focusSchedule();
+  for (const W of wins.values()) for (const t of W.tabs.values()) if (!t.lazy && focusBlocked(t.url)) { t.focusHeld = true; t.view.webContents.loadURL(focusPage(t.url)).catch(() => {}); }
+  focusBroadcast();
+}
+function focusStop(done) {
+  DB.focus.until = 0; saveDB(); clearTimeout(focusT);
+  for (const W of wins.values()) for (const t of W.tabs.values()) if (t.focusHeld) { t.focusHeld = false; loadUrl(t, t.url); }
+  focusBroadcast();
+  if (done) { try { if (Notification.isSupported()) new Notification({ title: '집중 시간이 끝났어요', body: '수고했어요. 막아 두었던 사이트를 다시 열 수 있어요.', icon: path.join(__dirname, 'finder-icon.png') }).show(); } catch (e) {} }
+}
+function focusAdd(mins) { if (!focusOn()) return; DB.focus.until += mins * 60000; saveDB(); focusSchedule(); focusBroadcast(); }
+async function focusMenu(W, pos) {
+  const items = focusOn() ? [
+    { label: '10분 더', click: () => focusAdd(10) },
+    { label: '30분 더', click: () => focusAdd(30) },
+    { type: 'separator' },
+    { label: '지금 끝내기', click: async () => { const r = await dialog.showMessageBox(W.win, { type: 'question', buttons: ['끝내기', '계속 집중'], defaultId: 1, cancelId: 1, title: '집중 모드', message: '집중 모드를 지금 끝낼까요?' }); if (r.response === 0) focusStop(false); } },
+  ] : [
+    ...[[25, '25분 (뽀모도로)'], [50, '50분'], [90, '1시간 30분'], [120, '2시간']].map(([m, n]) => ({ label: n + ' 집중하기', click: () => focusStart(m) })),
+  ];
+  items.push({ type: 'separator' }, { label: '막을 사이트 고치기', click: () => openInternal(W, 'settings') });
+  Menu.buildFromTemplate(items).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || TOP) });
+}
+
+/* ---- 모든 사이트 어둡게: 밝은 사이트만 색을 뒤집는다 (이미 어두운 사이트·사진·영상은 그대로) ---- */
+const DARK_CSS = 'html{filter:invert(.9) hue-rotate(180deg)!important;background:#fff!important}img,video,picture,canvas,embed,object,iframe,svg image,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important}';
+const DARK_PROBE = `(()=>{const c=e=>{if(!e)return null;const m=getComputedStyle(e).backgroundColor.match(/[\\d.]+/g);if(!m)return null;if(m.length>3&&+m[3]<0.1)return null;return (0.299*m[0]+0.587*m[1]+0.114*m[2])/255;};let v=c(document.body);if(v===null)v=c(document.documentElement);const meta=(document.querySelector('meta[name="color-scheme"]')||{}).content||'';return {lum:v===null?1:v,dark:/dark/.test(meta)&&!/light/.test(meta)};})()`;
+const noDark = u => !!(DB.site[siteKey(u)] || {}).nodark;
+async function darkApply(t) {
+  let wc; try { wc = t.view.webContents; if (wc.isDestroyed()) return; } catch (e) { return; }
+  const want = DB.settings.darkSites && isWeb(t.url) && !noDark(t.url) && !t.readerOn;
+  if (!want) { if (t.darkKey) { const k = t.darkKey; t.darkKey = null; wc.removeInsertedCSS(k).catch(() => {}); } return; }
+  if (t.darkKey || t.darkBusy) return;
+  t.darkBusy = true;
+  try {
+    const r = await wc.executeJavaScriptInIsolatedWorld(1030, [{ code: DARK_PROBE }]);
+    if (r && r.lum >= 0.45 && !r.dark && !t.darkKey) t.darkKey = await wc.insertCSS(DARK_CSS);
+  } catch (e) {} finally { t.darkBusy = false; }
+}
+function darkAll() { for (const W of wins.values()) for (const t of W.tabs.values()) if (!t.lazy) darkApply(t); }
+function darkToggle(on) { DB.settings.darkSites = !!on; DB.setT = Date.now(); saveDB(); darkAll(); }
+function darkSiteToggle(t) { siteSet(siteKey(t.url), { nodark: !noDark(t.url) }); for (const W of wins.values()) for (const x of W.tabs.values()) if (!x.lazy && siteKey(x.url) === siteKey(t.url)) darkApply(x); }
+
+/* ---- 웹 패널: 아무 사이트나 옆 칸에 띄워 둔다 (휴대폰 화면으로) ---- */
+const MOBILE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' + process.versions.chrome + ' Mobile Safari/537.36';
+const webPanelOf = key => (/^w:/.test(key || '') && DB.webPanels.find(p => 'w:' + p.id === key)) || null;
+function webPanelAdd(W, t) {
+  if (!t || !isWeb(t.url)) return;
+  if (DB.webPanels.length >= 12) { send(W, 'toast', '웹 패널은 12개까지 둘 수 있어요.'); return; }
+  let p = DB.webPanels.find(x => x.url === t.url);
+  if (!p) { p = { id: require('crypto').randomBytes(4).toString('hex'), url: t.url, title: String(t.title || hostOf(t.url)).slice(0, 40) }; DB.webPanels.push(p); saveDB(); }
+  openSide(W, 'w:' + p.id);
+  send(W, 'toast', '웹 패널에 넣었어요. 사이드바 단추로 언제든 열 수 있어요.');
+}
+function webPanelDel(W, id) {
+  DB.webPanels = DB.webPanels.filter(p => p.id !== id); saveDB();
+  for (const X of wins.values()) if (X.side && X.side.panel === 'w:' + id) { X.side.panel = ''; closeSide(X); }
+}
+
+/* ---- 앱으로 설치: 사이트를 탭·주소창 없는 창으로 (Windows 시작 메뉴·바탕 화면 바로 가기) ---- */
+const APP_WINS = new Map();
+const appOf = id => DB.apps.find(a => a.id === id) || null;
+const regDom = h => { const p = String(h || '').split('.'); return p.length > 2 && /^(co|or|go|ne|ac|re|pe|com|net|org)$/.test(p[p.length - 2]) && p[p.length - 1].length === 2 ? p.slice(-3).join('.') : p.slice(-2).join('.'); };
+const sameSite = (a, b) => { const x = hostOf(a), y = hostOf(b); return !!x && regDom(x) === regDom(y); };
+function appIconImage(a) {
+  try { if (a.icon && /^data:image\//.test(a.icon)) { const im = nativeImage.createFromDataURL(a.icon); if (!im.isEmpty()) return im; } } catch (e) {}
+  return nativeImage.createFromPath(path.join(__dirname, 'finder-icon.png'));
+}
+function pngToIco(img) {
+  const p = img.resize({ width: 64, height: 64, quality: 'best' }).toPNG();
+  const h = Buffer.alloc(22);
+  h.writeUInt16LE(0, 0); h.writeUInt16LE(1, 2); h.writeUInt16LE(1, 4);
+  h[6] = 64; h[7] = 64; h[8] = 0; h[9] = 0; h.writeUInt16LE(1, 10); h.writeUInt16LE(32, 12); h.writeUInt32LE(p.length, 14); h.writeUInt32LE(22, 18);
+  return Buffer.concat([h, p]);
+}
+const appDir = () => path.join(app.getPath('userData'), 'apps');
+const lnkName = a => String(a.name || '앱').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || '앱';
+const lnkPaths = a => { try { return [path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', lnkName(a) + '.lnk'), path.join(app.getPath('desktop'), lnkName(a) + '.lnk')]; } catch (e) { return []; } };
+const canShortcut = () => process.platform === 'win32' && !process.windowsStore && app.isPackaged;
+function appShortcut(a) {
+  if (!canShortcut()) return false;
+  try {
+    fs.mkdirSync(appDir(), { recursive: true });
+    const ico = path.join(appDir(), a.id + '.ico'); fs.writeFileSync(ico, pngToIco(appIconImage(a)));
+    let ok = false;
+    for (const f of lnkPaths(a)) { try { ok = shell.writeShortcutLink(f, 'create', { target: process.execPath, args: '--finder-app=' + a.id, icon: ico, iconIndex: 0, description: a.name + ' (Paticle Finder 앱)', appUserModelId: 'com.paticle.finder.app.' + a.id }) || ok; } catch (e) {} }
+    return ok;
+  } catch (e) { return false; }
+}
+function openInBrowser(u, space) {
+  const W = [...wins.values()].find(X => !X.incognito && (X.space || '') === (space || '') && !X.win.isDestroyed());
+  if (W) { newTab(W, u, true); if (W.win.isMinimized()) W.win.restore(); W.win.focus(); } else createWindow({ url: u, space: space || '' });
+}
+function appInstall(W, t) {
+  if (!t || !isWeb(t.url)) return;
+  let a = DB.apps.find(x => sameSite(x.url, t.url) && (x.space || '') === (W.space || ''));
+  if (!a) {
+    if (DB.apps.length >= 40) { send(W, 'toast', '앱은 40개까지 설치할 수 있어요.'); return; }
+    const ic = DB.icons[iconHost(t.url)];
+    a = { id: require('crypto').randomBytes(4).toString('hex'), url: t.url, name: String(t.title || hostOf(t.url)).split(/\s[-|·–—]\s/)[0].trim().slice(0, 40) || hostOf(t.url), icon: ic && ic.d || (/^data:image\//.test(t.favicon || '') ? t.favicon : ''), space: W.space || '', ts: Date.now() };
+    DB.apps.push(a); saveDB();
+  }
+  const sc = appShortcut(a);
+  appOpen(a.id);
+  send(W, 'toast', sc ? `'${a.name}' 앱을 설치했어요. 시작 메뉴와 바탕 화면에서도 열 수 있어요.` : `'${a.name}' 앱을 설치했어요. 메뉴의 '설치한 앱'에서 열 수 있어요.`);
+}
+function appRemove(id) {
+  const a = appOf(id); if (!a) return false;
+  const w = APP_WINS.get(id); if (w && !w.isDestroyed()) w.close();
+  for (const f of lnkPaths(a)) { try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch (e) {} }
+  try { fs.unlinkSync(path.join(appDir(), id + '.ico')); } catch (e) {}
+  DB.apps = DB.apps.filter(x => x.id !== id); saveDB(); return true;
+}
+function appOpen(id) {
+  const a = appOf(id); if (!a) return null;
+  const ex = APP_WINS.get(id);
+  if (ex && !ex.isDestroyed()) { if (ex.isMinimized()) ex.restore(); ex.focus(); return ex; }
+  const part = spacePart(spaceOf(a.space) ? a.space : '');
+  setupSession(session.fromPartition(part), part);
+  const fb = fitBounds(a.bounds) || {};
+  const w = new BrowserWindow({ width: fb.width || 1100, height: fb.height || 760, x: fb.x, y: fb.y, minWidth: 360, minHeight: 300, title: a.name, icon: appIconImage(a), autoHideMenuBar: true, backgroundColor: '#ffffff',
+    webPreferences: { partition: part, contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, safeDialogs: true, spellcheck: true } });
+  w.removeMenu();
+  if (canShortcut() && typeof w.setAppDetails === 'function') { try { w.setAppDetails({ appId: 'com.paticle.finder.app.' + id, appIconPath: path.join(appDir(), id + '.ico'), relaunchCommand: `"${process.execPath}" --finder-app=${id}`, relaunchDisplayName: a.name }); } catch (e) {} }
+  APP_WINS.set(id, w);
+  const wc = w.webContents;
+  wc.on('page-title-updated', (e, title) => { e.preventDefault(); w.setTitle(title && title !== a.name ? a.name + ' — ' + title : a.name); });
+  wc.on('will-navigate', (e, u) => {
+    if (/^https?:/i.test(u)) { if (!sameSite(u, a.url)) { e.preventDefault(); openInBrowser(u, a.space); } }
+    else if (!/^(about|data|blob):/i.test(u)) { e.preventDefault(); if (/^(mailto|tel):/i.test(u)) shell.openExternal(u).catch(() => {}); }
+  });
+  wc.setWindowOpenHandler(({ url: u, disposition }) => {
+    if (disposition === 'new-window' && (/^https?:/i.test(u) || u === 'about:blank')) return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 700, autoHideMenuBar: true, webPreferences: { partition: part, contextIsolation: true, nodeIntegration: false, sandbox: true } } };
+    if (/^https?:/i.test(u)) openInBrowser(u, a.space);
+    return { action: 'deny' };
+  });
+  wc.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown') return;
+    const c = i.control || i.meta, k = String(i.key).toLowerCase();
+    if (k === 'f5' || (c && k === 'r')) { e.preventDefault(); wc.reload(); }
+    else if (i.alt && k === 'arrowleft') { e.preventDefault(); if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); }
+    else if (i.alt && k === 'arrowright') { e.preventDefault(); if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); }
+    else if (c && k === 'w') { e.preventDefault(); w.close(); }
+    else if (c && (k === '=' || k === '+')) { e.preventDefault(); wc.setZoomFactor(Math.min(3, wc.getZoomFactor() + 0.1)); }
+    else if (c && k === '-') { e.preventDefault(); wc.setZoomFactor(Math.max(0.3, wc.getZoomFactor() - 0.1)); }
+    else if (c && k === '0') { e.preventDefault(); wc.setZoomFactor(1); }
+    else if (k === 'f12') { e.preventDefault(); wc.toggleDevTools(); }
+  });
+  wc.on('context-menu', (_e, p) => {
+    const items = [];
+    if (p.linkURL && /^https?:/i.test(p.linkURL)) items.push({ label: 'Finder 에서 링크 열기', click: () => openInBrowser(p.linkURL, a.space) }, { label: '링크 주소 복사', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
+    if (p.isEditable) items.push({ label: '잘라내기', enabled: p.editFlags.canCut, click: () => wc.cut() }, { label: '복사', enabled: p.editFlags.canCopy, click: () => wc.copy() }, { label: '붙여넣기', enabled: p.editFlags.canPaste, click: () => wc.paste() }, { type: 'separator' });
+    else if (p.selectionText) items.push({ label: '복사', click: () => wc.copy() }, { type: 'separator' });
+    items.push({ label: '뒤로', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() }, { label: '앞으로', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() }, { label: '새로고침', click: () => wc.reload() },
+      { type: 'separator' }, { label: 'Finder 에서 이 페이지 열기', click: () => openInBrowser(wc.getURL(), a.space) }, { label: '주소 복사', click: () => clipboard.writeText(wc.getURL()) });
+    Menu.buildFromTemplate(items).popup({ window: w });
+  });
+  const at = { view: { webContents: wc }, url: '' };
+  wc.on('dom-ready', () => { at.darkKey = null; at.url = wc.getURL(); if (DB.settings.darkSites) darkApply(at); });
+  w.on('close', () => { try { a.bounds = w.getNormalBounds(); saveDB(); } catch (e) {} });
+  w.on('closed', () => { if (APP_WINS.get(id) === w) APP_WINS.delete(id); });
+  wc.loadURL(a.url).catch(() => {});
+  return w;
+}
+function appsItems(W, t) {
+  return [
+    { label: '이 사이트를 앱으로 설치', enabled: !!(t && isWeb(t.url) && !W.incognito), click: () => appInstall(W, t) },
+    ...(DB.apps.length ? [{ type: 'separator' }, ...DB.apps.slice(0, 30).map(a => ({ label: a.name, click: () => appOpen(a.id) }))] : []),
+    ...(DB.apps.length ? [{ type: 'separator' }, { label: '설치한 앱 관리', click: () => openInternal(W, 'settings') }] : []),
+  ];
+}
+const argApp = argv => { for (const a of (argv || [])) { const m = /^--finder-app=([0-9a-f]{8})$/.exec(a); if (m) return m[1]; } return ''; };
+
+/* ---- 캡처 편집: 찍은 그림을 새 탭의 편집기로 (펜 · 형광펜 · 네모 · 화살표 · 글자 · 모자이크 · 자르기) ---- */
+const CAPS = new Map(); let capSeq = 0;
+function capEdit(W, t, png) {
+  const id = ++capSeq; CAPS.set(id, { png, title: t && t.title || '', url: t && t.url || '' });
+  while (CAPS.size > 6) CAPS.delete(CAPS.keys().next().value);
+  newTab(W, 'finder://capture/#' + id, true, t ? t.id : 0);
+}
+
 function openPalette(W, mode) { W.ui.webContents.focus(); send(W, 'palette', { mode: mode === 'tabs' ? 'tabs' : 'all' }); }
 const COMMANDS = [
   ['new-tab', '새 탭', 'Ctrl+T', W => newTab(W, newTabUrl(), true)],
@@ -1986,7 +2691,18 @@ const COMMANDS = [
   ['dedupe', '중복 탭 닫기 (같은 주소)', '', W => closeDuplicates(W)],
   ['drawer-this', '이 탭을 탭 서랍에 넣기', '', (W, t) => { if (t && toDrawer(W, [t.id])) send(W, 'toast', '탭 서랍에 넣었어요. 새 탭 화면에서 다시 열 수 있어요.'); }],
   ['drawer-others', '다른 탭 모두 탭 서랍에 넣기', '', W => { const n = toDrawer(W, W.order.filter(x => x !== W.active)); send(W, 'toast', n ? `탭 ${n}개를 탭 서랍에 넣었어요.` : '넣을 탭이 없어요.'); }],
-  ['split', '지금 탭과 다음 탭 화면 분할', '', W => { if (W.split) endSplit(W); else { const i = W.order.indexOf(W.active); if (W.order[i + 1] || W.order[i - 1]) splitWith(W, W.order[i + 1] || W.order[i - 1]); } }],
+  ['focus', '집중 모드 시작 (25분) / 남은 시간 메뉴', '', W => (focusOn() ? focusMenu(W, null) : focusStart(25))],
+  ['dark', '모든 사이트 어둡게 켜기 / 끄기', '', () => darkToggle(!DB.settings.darkSites)],
+  ['install', '이 사이트를 앱으로 설치', '', (W, t) => { if (!W.incognito) appInstall(W, t); }],
+  ['webpanel', '지금 페이지를 웹 패널로 넣기', '', (W, t) => { if (!W.incognito) webPanelAdd(W, t); }],
+  ['capedit', '화면 찍고 편집', 'Ctrl+Shift+E', (W, t) => capturePageTo(W, t, 'view', 'edit')],
+  ['newspace', '새 스페이스 만들기 (로그인 따로 쓰기)', '', () => { const x = spaceAdd(); if (x) spaceOpen(x.id); }],
+  ['together', '이 탭 함께 보기 시작 (화면 공유 · 함께 조작)', '', (W, t) => (TG.host ? tgMenu(W, null) : tgStart(W, t))],
+  ['tgjoin', '함께 보기 참가하기 (코드 입력)', '', W => tgOpenViewer(W)],
+  ['split', '화면 분할 2칸 (지금 탭과 다음 탭)', '', W => splitN(W, 2)],
+  ['split3', '화면 분할 3칸', '', W => splitN(W, 3)],
+  ['split4', '화면 분할 4칸', '', W => splitN(W, 4)],
+  ['splitoff', '화면 분할 끝내기', '', W => endSplit(W)],
   ['move-new-window', '탭을 새 창으로 옮기기', '', (W, t) => t && moveTabToNewWindow(W, t.id)],
   ['reader', '읽기 모드', 'F9', (W, t) => t && toggleReader(W, t)],
   ['sidebar', 'Paticle 사이드바 열기 / 닫기', 'Ctrl+Shift+B', W => (W.side && W.side.open ? closeSide(W) : openSide(W, 'home'))],
@@ -2054,6 +2770,8 @@ function paletteResults(W, q, mode) {
   if (q) { const c = calc(q); if (c !== null) out.push({ k: 'calc', title: '= ' + c, sub: 'Enter 로 결과 복사', v: c, s: 500 }); }
   if (mode !== 'tabs') {
     DB.macros.forEach(m => add({ k: 'macro', id: m.id, title: '실행: ' + m.name, sub: `동작 ${m.steps.length}개${m.daily ? ' · 매일 ' + m.daily : ''}`, boost: q ? 4 : -30 }, score(q, m.name, m.start, '자동 실행 매크로')));
+    DB.apps.forEach(a => add({ k: 'app', id: a.id, title: '앱 열기: ' + a.name, sub: hostOf(a.url), boost: q ? 4 : -40 }, score(q, a.name, '앱', a.url)));
+    if (!W.incognito) DB.spaces.forEach(x => add({ k: 'space', id: x.id, title: '스페이스에서 새 탭: ' + x.name, sub: '로그인을 따로 쓰는 창', boost: q ? 2 : -45 }, score(q, x.name, '스페이스')));
     DB.sessions.forEach(s => add({ k: 'sess', id: s.id, title: '세션 열기: ' + s.name, sub: s.tabs.slice(0, 2).map(t => t.title || t.url).join(', '), boost: q ? 3 : -35 }, score(q, s.name, '세션', ...s.tabs.slice(0, 20).map(t => t.title))));
   }
   if (!W.incognito && mode !== 'tabs') DB.readlist.slice(0, 300).forEach(r => add({ k: 'rl', url: r.url, title: r.title || r.url, sub: '읽기 목록' + (r.read ? ' · 읽음' : ''), boost: q ? -2 : (r.read ? -45 : -25) }, score(q, r.title, r.url, '읽기 목록')));
@@ -2071,6 +2789,39 @@ function paletteResults(W, q, mode) {
   return out.slice(0, q ? 40 : 60).map(({ s, boost, ...x }) => x);
 }
 ipcMain.handle('finder:palette', (e, q, mode) => { const W = winOf(e); return W ? paletteResults(W, q, mode) : []; });
+ipcMain.on('finder:space-menu', (e, pos) => { const W = winOf(e); if (W && !W.incognito) spaceMenu(W, pos); });
+ipcMain.on('finder:focus-menu', (e, pos) => { const W = winOf(e); if (W) focusMenu(W, pos); });
+intHandle('b3-state', () => ({
+  spaces: DB.spaces.map(x => ({ ...x })), spaceMax: SPACE_MAX, colors: GCOLORS.map(c => ({ k: c.k, n: c.n })),
+  focus: { on: focusOn(), until: DB.focus.until, block: DB.focus.block.slice(), def: FOCUS_DEF.slice() },
+  dark: !!DB.settings.darkSites, noDark: Object.entries(DB.site).filter(([, v]) => v && v.nodark).map(([h]) => h),
+  webPanels: DB.webPanels.map(p => ({ ...p })),
+  apps: DB.apps.map(a => ({ id: a.id, name: a.name, url: a.url, icon: a.icon, space: (spaceOf(a.space) || {}).name || '' })), shortcuts: canShortcut(),
+}));
+intHandle('space-add', () => { const x = spaceAdd(); return x ? { ...x } : null; });
+intHandle('space-set', (T, id, patch) => spaceSet(String(id), patch && typeof patch === 'object' ? { name: patch.name, color: patch.color } : null));
+intHandle('space-del', (T, id) => spaceDel(String(id), T.W && T.W.win));
+intHandle('space-open', (T, id) => { spaceOpen(String(id)); return true; });
+intHandle('focus-set', (T, list) => { if (Array.isArray(list)) { DB.focus.block = [...new Set(list.map(h => hostOf('https://' + String(h).trim().replace(/^https?:\/\//i, ''))).filter(h => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(h)))].slice(0, 200); saveDB(); } return DB.focus.block.slice(); });
+intHandle('focus-start', (T, m) => { focusStart(m); return DB.focus.until; });
+intHandle('focus-stop', () => { focusStop(false); return true; });
+intHandle('dark-set', (T, on) => { darkToggle(!!on); return !!DB.settings.darkSites; });
+intHandle('dark-site', (T, h) => { h = String(h || ''); if (DB.site[h]) { DB.site[h].nodark = false; saveDB(); darkAll(); } return true; });
+intHandle('wp-del', (T, id) => { webPanelDel(T.W, String(id)); return true; });
+intHandle('wp-add', (T, url) => { url = String(url || '').trim(); if (!/^https?:\/\//i.test(url)) url = 'https://' + url; if (!isWeb(url) || DB.webPanels.length >= 12) return false; DB.webPanels.push({ id: require('crypto').randomBytes(4).toString('hex'), url, title: hostOf(url) }); saveDB(); return true; });
+intHandle('app-open', (T, id) => { appOpen(String(id)); return true; });
+intHandle('app-remove', (T, id) => appRemove(String(id)));
+intHandle('app-rename', (T, id, name) => { const a = appOf(String(id)); if (!a) return false; a.name = String(name || '').trim().slice(0, 40) || a.name; saveDB(); const w = APP_WINS.get(a.id); if (w && !w.isDestroyed()) w.setTitle(a.name); appShortcut(a); return true; });
+intHandle('cap-get', (T, id) => { const c = CAPS.get(+id); return c ? { src: 'data:image/png;base64,' + c.png.toString('base64'), title: c.title, url: c.url } : null; });
+const capBuf = d => (typeof d === 'string' && /^data:image\/png;base64,/.test(d) ? Buffer.from(d.slice(22), 'base64') : null);
+intHandle('cap-save', async (T, d) => {
+  const png = capBuf(d); if (!png) return false;
+  let dir; try { dir = app.getPath('pictures'); } catch (e) { dir = app.getPath('downloads'); }
+  const r = await dialog.showSaveDialog(T.W.win, { title: '캡처 저장', defaultPath: path.join(dir, capName()), filters: [{ name: 'PNG 그림', extensions: ['png'] }] });
+  if (r.canceled || !r.filePath) return false;
+  try { fs.writeFileSync(r.filePath, png); return true; } catch (e) { return false; }
+});
+intHandle('cap-copy', async (T, d) => { const png = capBuf(d); if (!png) return false; try { await copyPng(png); return true; } catch (e) { return false; } });
 ipcMain.on('finder:palette-go', (e, it) => {
   const W = winOf(e); if (!W || !it) return;
   const cur = W.tabs.get(W.active);
@@ -2084,6 +2835,8 @@ ipcMain.on('finder:palette-go', (e, it) => {
   else if (it.k === 'macro') runMacro(String(it.id), W);
   else if (it.k === 'rl') { if (isWeb(it.url)) { rlMark(it.url, true); if (cur && /^finder:\/\/newtab/i.test(cur.url)) loadUrl(cur, it.url); else newTab(W, it.url, true); } }
   else if (it.k === 'sess') sessionOpen(String(it.id));
+  else if (it.k === 'app') appOpen(String(it.id));
+  else if (it.k === 'space') { if (!W.incognito) spaceOpen(String(it.id)); }
   else if (it.k === 'drawer') { const i = DB.drawer.findIndex(x => x.url === it.url); if (i >= 0 && isWeb(it.url)) { DB.drawer.splice(i, 1); saveDB(); newTab(W, it.url, true); } }
   else if (it.k === 'bm' || it.k === 'hist') { if (isWeb(it.url)) { if (cur && /^finder:\/\/newtab/i.test(cur.url)) loadUrl(cur, it.url); else newTab(W, it.url, true); } }
   else if (it.k === 'cmd') { const c = COMMANDS.find(x => x[0] === it.id); if (c) { try { c[3](W, cur); } catch (x) {} } }
@@ -2282,8 +3035,15 @@ ipcMain.on('finder:menu', (e, pos) => {
     t && t.rec ? { label: '동작 기록 끝내고 저장', click: () => recStop(W, t) } : { label: '동작 기록 시작 (매크로)', enabled: !!(t && isWeb(t.url) && !W.incognito), click: () => recStart(W, t) },
     { label: '세로 탭', type: 'checkbox', checked: !!DB.settings.vtabs, click: () => { DB.settings.vtabs = !DB.settings.vtabs; DB.setT = Date.now(); saveDB(); vtApplyAll(); } },
     { label: '읽기 모드', accelerator: 'F9', enabled: !!(t && (isWeb(t.url) || t.readerOn)), click: () => toggleReader(W, t) },
-    { label: 'Paticle 사이드바', accelerator: 'CmdOrCtrl+Shift+B', enabled: !W.incognito, click: () => (W.side && W.side.open ? closeSide(W) : openSide(W, 'home')) },
-    W.split ? { label: '화면 분할 끝내기', click: () => endSplit(W) } : { label: '화면 분할 (다음 탭과)', enabled: W.order.length > 1, click: () => { const i = W.order.indexOf(W.active); splitWith(W, W.order[(i + 1) % W.order.length]); } },
+    { label: '사이드바 (Paticle · 웹 패널)', accelerator: 'CmdOrCtrl+Shift+B', enabled: !W.incognito, click: () => (W.side && W.side.open ? closeSide(W) : openSide(W, 'home')) },
+    { label: '화면 분할', enabled: W.order.length > 1, submenu: splitMenu(W) },
+    { type: 'separator' },
+    { label: '스페이스', enabled: !W.incognito, submenu: spaceItems(W, null) },
+    { label: focusOn() ? '집중 모드 (켜짐)' : '집중 모드', submenu: [{ label: focusOn() ? '집중 모드 단추 메뉴 열기' : '25분 집중하기', click: () => (focusOn() ? focusMenu(W, pos) : focusStart(25)) }, { label: '50분 집중하기', enabled: !focusOn(), click: () => focusStart(50) }, { label: '막을 사이트 고치기', click: () => openInternal(W, 'settings') }] },
+    { label: '모든 사이트 어둡게', type: 'checkbox', checked: !!DB.settings.darkSites, click: () => darkToggle(!DB.settings.darkSites) },
+    { label: '설치한 앱', submenu: appsItems(W, t) },
+    { label: '함께 보기', enabled: !W.incognito, submenu: TG.host ? [{ label: '함께 보기 관리 (코드 ' + TG.host.code + ')', click: () => tgMenu(W, pos) }, { label: '함께 보기 끝내기', click: () => tgEnd('stop') }]
+      : [{ label: '이 탭 함께 보기 시작', enabled: !!(t && isWeb(t.url)) && !TG.guest, click: () => tgStart(W, t) }, { label: '코드로 참가하기', click: () => tgOpenViewer(W) }] },
     { type: 'separator' },
     { label: '설정', accelerator: 'CmdOrCtrl+,', click: () => openInternal(W, 'settings') },
     { label: '개발자 도구', accelerator: 'F12', click: () => wc && wc.toggleDevTools() },
@@ -2384,10 +3144,14 @@ app.whenReady().then(() => {
   syncStart();
   try { nativeTheme.themeSource = DB.settings.theme || 'system'; } catch (e) {}
   nativeTheme.on('updated', () => applyTheme());
-  const url = argUrl(process.argv);
-  const prev = DB.settings.startup === 'restore' ? loadSession() : [];
-  if (prev.length) { prev.forEach((w, i) => createWindow({ restore: w, url: i === 0 ? url : undefined })); }
-  else createWindow({ url });
+  const url = argUrl(process.argv), aid = argApp(process.argv);
+  focusSchedule();
+  if (aid && appOf(aid)) appOpen(aid);   // 시작 메뉴의 '앱' 바로 가기로 켰으면 그 앱 창만 띄운다
+  else {
+    const prev = DB.settings.startup === 'restore' ? loadSession() : [];
+    if (prev.length) { prev.forEach((w, i) => createWindow({ restore: w, url: i === 0 ? url : undefined })); }
+    else createWindow({ url });
+  }
   // 무거운 준비(광고 차단 엔진 불러오기)는 첫 창을 띄운 다음에
   setTimeout(loadAdblock, 50);
 });
@@ -2400,14 +3164,22 @@ function argUrl(argv) {
   return undefined;
 }
 app.on('second-instance', (_e, argv) => {
+  const aid = argApp(argv); if (aid && appOf(aid)) { appOpen(aid); return; }
   const url = argUrl(argv);
   const W = [...wins.values()][0];
   if (W) { if (url) newTab(W, url, true); if (W.win.isMinimized()) W.win.restore(); W.win.focus(); }
   else createWindow({ url });
 });
+let tgQuitting = false;
+app.on('before-quit', e => {   // 함께 보기 중이면 끝났다고(나간다고) 알리고 나서 끈다
+  if (tgQuitting || (!TG.host && !TG.guest)) return;
+  e.preventDefault(); tgQuitting = true;
+  const jobs = []; if (TG.host) jobs.push(tgEnd('stop')); if (TG.guest) { const G = TG.guest; TG.guest = null; jobs.push(tgSend(G.id, { k: 'leave', to: 'host', pid: G.pid })); }
+  Promise.race([Promise.allSettled(jobs), new Promise(r => setTimeout(r, 2500))]).then(() => app.quit());
+});
 app.on('before-quit', () => { if (!sessFrozen && [...wins.values()].some(W => !W.incognito)) { saveSession(true); sessFrozen = true; } saveDB(true); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (!wins.size) createWindow(); });
+app.on('activate', () => { if (!wins.size && !APP_WINS.size) createWindow(); });
 // 인증서 오류가 있는 사이트는 열지 않는다 (Electron 기본 동작 유지)
 app.on('web-contents-created', (_e, wc) => {
   wc.on('will-attach-webview', ev => ev.preventDefault());   // <webview> 태그는 쓰지 않는다

@@ -72,6 +72,8 @@ async function settingsPage() {
       <select id="sleep">${[[0, '끄기'], [15, '15분 뒤'], [30, '30분 뒤'], [60, '1시간 뒤'], [120, '2시간 뒤']].map(([v, n]) => `<option value="${v}" ${+S.sleep === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
   </div>
 
+  <div id="b3"></div>
+
   <h2>검색</h2>
   <div class="card"><div class="row"><span class="tx"><b>주소창에서 쓸 검색 엔진</b><small>주소가 아닌 말을 입력하면 이 검색 엔진으로 찾아요.</small></span>
     <select id="search">${Object.entries(st.engines).map(([k, n]) => `<option value="${k}" ${S.search === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div></div>
@@ -119,7 +121,7 @@ async function settingsPage() {
 
   const set = (k, v) => call('set', k, v).then(() => toast('저장했어요.'));
   V.querySelectorAll('input[name=newtab]').forEach(r => r.addEventListener('change', () => set('newtab', r.value)));
-  drawPasswords(); drawPerms(); drawSync(); drawPrivacy();
+  drawPasswords(); drawPerms(); drawSync(); drawPrivacy(); drawB3();
   V.querySelectorAll('input[name=startup]').forEach(r => r.addEventListener('change', () => set('startup', r.value)));
   V.querySelectorAll('input[name=theme]').forEach(r => r.addEventListener('change', () => set('theme', r.value)));
   V.querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', () => { V.querySelectorAll('[data-acc]').forEach(x => x.classList.toggle('on', x === b)); set('accent', b.dataset.acc); }));
@@ -444,4 +446,70 @@ if (API) {
   else if (PAGE === 'newtab') { newtabWire(); newtabPage(); try { window.finderInt.onIcons(() => newtabPage()); } catch (e) {} }
   // 다른 창에서 바뀐 내용이 있으면 화면으로 돌아올 때 새로 그린다
   window.addEventListener('focus', () => { if (PAGE === 'history') historyPage(true); else if (PAGE === 'bookmarks' && !EDIT) bookmarksPage(true); });
+}
+
+/* ---------------- 3차: 스페이스 · 집중 모드 · 모든 사이트 어둡게 · 웹 패널 · 설치한 앱 ---------------- */
+async function drawB3() {
+  const box = $('#b3'); if (!box) return;
+  const st = await call('b3-state');
+  const swc = (on, id) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><i></i></label>`;
+  const colorSel = (x) => `<select data-spcolor="${esc(x.id)}" aria-label="색">${st.colors.map(c => `<option value="${esc(c.k)}" ${x.color === c.k ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}</select>`;
+  const until = st.focus.on ? new Date(st.focus.until) : null;
+  box.innerHTML = `
+  <h2>스페이스</h2>
+  <div class="card">
+    <div class="row"><span class="tx"><b>로그인을 따로 쓰는 창</b><small>스페이스마다 로그인 · 쿠키 · 사이트 저장공간이 따로라서, 같은 사이트에 다른 계정으로 동시에 들어갈 수 있어요. 북마크와 방문 기록은 함께 써요.</small></span>
+      <button class="btn pri" id="spadd" ${st.spaces.length >= st.spaceMax ? 'disabled' : ''}>새 스페이스</button></div>
+    ${st.spaces.map(x => `<div class="row"><span class="lt spdot gk-${esc(x.color)}"></span>
+      <input class="in" data-spname="${esc(x.id)}" value="${esc(x.name)}" maxlength="24" aria-label="스페이스 이름">${colorSel(x)}
+      <button class="btn" data-spopen="${esc(x.id)}">열기</button><button class="ibtn danger" data-spdel="${esc(x.id)}" title="스페이스 지우기">${IC.trash}</button></div>`).join('')
+      || '<div class="row"><span class="tx"><small>아직 만든 스페이스가 없어요. 회사 · 개인 · 부계정처럼 나눠 써 보세요.</small></span></div>'}
+  </div>
+
+  <h2>집중 모드</h2>
+  <div class="card">
+    <div class="row"><span class="tx"><b>${st.focus.on ? '지금 집중하는 중' : '딴짓 사이트 막기'}</b><small>${st.focus.on ? esc(until.getHours() + '시 ' + String(until.getMinutes()).padStart(2, '0') + '분') + '까지 아래 사이트를 막아요.' : '정한 시간 동안 아래 사이트를 열면 대신 집중 화면을 보여 줘요. 시간이 끝나면 알려 주고, 막았던 탭은 원래 페이지로 돌아가요.'}</small></span>
+      ${st.focus.on ? '<button class="btn" id="fstop">끝내기</button>' : [25, 50, 90].map(m => `<button class="btn" data-fstart="${m}">${m}분</button>`).join('')}</div>
+    <div class="row col"><span class="tx"><b>막을 사이트</b><small>한 줄에 하나씩 (예: youtube.com). 하위 주소도 함께 막아요.</small></span>
+      <textarea class="in ta" id="fblock" rows="6" spellcheck="false">${esc(st.focus.block.join('\n'))}</textarea>
+      <div class="acts"><button class="btn" id="fdef">처음 목록으로</button><button class="btn pri" id="fsave">저장</button></div></div>
+  </div>
+
+  <h2>모든 사이트 어둡게</h2>
+  <div class="card">
+    <div class="row"><span class="tx"><b>밝은 사이트를 어둡게 바꾸기</b><small>밝은 배경의 사이트만 색을 뒤집어 어둡게 보여 줘요. 이미 어두운 사이트와 사진 · 영상은 그대로예요. 페이지에서 오른쪽 클릭으로 사이트마다 끌 수 있어요.</small></span>${swc(st.dark, 'darkon')}</div>
+    ${st.noDark.map(h => `<div class="row"><span class="lt">${esc(letter('https://' + h))}</span><span class="tx"><b>${esc(h)}</b><small>어둡게 하지 않는 사이트</small></span><button class="ibtn" data-nodark="${esc(h)}" title="다시 어둡게">${IC.x}</button></div>`).join('')}
+  </div>
+
+  <h2>웹 패널</h2>
+  <div class="card">
+    <div class="row"><span class="tx"><b>아무 사이트나 옆 칸에</b><small>사이드바 단추를 누르고 '지금 페이지를 웹 패널로 넣기'를 고르거나, 여기에서 주소를 넣으세요. 좁은 칸에 맞게 휴대폰 화면으로 열어요.</small></span></div>
+    <div class="row"><input class="in" id="wpurl" placeholder="https://" spellcheck="false"><button class="btn" id="wpadd">넣기</button></div>
+    ${st.webPanels.map(p => `<div class="row"><span class="lt">${esc(letter(p.url))}</span><span class="tx"><b>${esc(p.title || host(p.url))}</b><small>${esc(p.url)}</small></span><button class="ibtn danger" data-wpdel="${esc(p.id)}" title="빼기">${IC.trash}</button></div>`).join('')}
+  </div>
+
+  <h2>설치한 앱</h2>
+  <div class="card">
+    <div class="row"><span class="tx"><b>사이트를 앱처럼</b><small>메뉴 → 설치한 앱 → '이 사이트를 앱으로 설치'. 탭과 주소창 없는 창으로 열려요.${st.shortcuts ? ' 시작 메뉴와 바탕 화면에 바로 가기도 만들어요.' : ' 이 설치본에서는 시작 메뉴 바로 가기를 만들지 않아요. 메뉴와 Ctrl+K 에서 열 수 있어요.'}</small></span></div>
+    ${st.apps.map(a => `<div class="row">${a.icon ? `<span class="lt fav"><img src="${esc(a.icon)}" alt=""></span>` : `<span class="lt">${esc(letter(a.url))}</span>`}
+      <input class="in" data-appname="${esc(a.id)}" value="${esc(a.name)}" maxlength="40" aria-label="앱 이름"><small class="dim">${esc(host(a.url))}${a.space ? ' · ' + esc(a.space) : ''}</small>
+      <button class="btn" data-appopen="${esc(a.id)}">열기</button><button class="ibtn danger" data-appdel="${esc(a.id)}" title="앱 지우기">${IC.trash}</button></div>`).join('')}
+  </div>`;
+  const on = (sel, ev, fn) => box.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn));
+  on('#spadd', 'click', async () => { const x = await call('space-add'); if (x) toast(`'${x.name}' 스페이스를 만들었어요.`); drawB3(); });
+  on('[data-spname]', 'change', async e => { await call('space-set', e.target.dataset.spname, { name: e.target.value }); toast('이름을 바꿨어요.'); });
+  on('[data-spcolor]', 'change', async e => { await call('space-set', e.target.dataset.spcolor, { color: e.target.value }); drawB3(); });
+  on('[data-spopen]', 'click', e => call('space-open', e.currentTarget.dataset.spopen));
+  on('[data-spdel]', 'click', async e => { if (await call('space-del', e.currentTarget.dataset.spdel)) { toast('스페이스를 지웠어요.'); drawB3(); } });
+  on('[data-fstart]', 'click', async e => { await call('focus-set', $('#fblock').value.split(/\n+/)); await call('focus-start', +e.currentTarget.dataset.fstart); toast('집중 모드를 시작했어요.'); drawB3(); });
+  on('#fstop', 'click', async () => { await call('focus-stop'); toast('집중 모드를 끝냈어요.'); drawB3(); });
+  on('#fsave', 'click', async () => { const l = await call('focus-set', $('#fblock').value.split(/\n+/)); $('#fblock').value = l.join('\n'); toast(`사이트 ${l.length}개를 막도록 저장했어요.`); });
+  on('#fdef', 'click', () => { $('#fblock').value = st.focus.def.join('\n'); });
+  on('#darkon', 'change', async e => { await call('dark-set', e.target.checked); toast(e.target.checked ? '밝은 사이트를 어둡게 보여 줘요.' : '사이트를 원래 색으로 보여 줘요.'); });
+  on('[data-nodark]', 'click', async e => { await call('dark-site', e.currentTarget.dataset.nodark); drawB3(); });
+  on('#wpadd', 'click', async () => { if (await call('wp-add', $('#wpurl').value)) { toast('웹 패널에 넣었어요.'); drawB3(); } else toast('주소를 확인해 주세요. (최대 12개)'); });
+  on('[data-wpdel]', 'click', async e => { await call('wp-del', e.currentTarget.dataset.wpdel); drawB3(); });
+  on('[data-appname]', 'change', async e => { await call('app-rename', e.target.dataset.appname, e.target.value); toast('앱 이름을 바꿨어요.'); });
+  on('[data-appopen]', 'click', e => call('app-open', e.currentTarget.dataset.appopen));
+  on('[data-appdel]', 'click', async e => { if (await call('app-remove', e.currentTarget.dataset.appdel)) { toast('앱을 지웠어요.'); drawB3(); } });
 }

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>함께 보기</title>
+<link rel="stylesheet" href="internal.css">
+</head>
+<body data-page="together" class="tg">
+  <section id="join" class="tgjoin" hidden>
+    <div class="tgcard">
+      <div class="tgico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9.5" r="2.6"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5M15 14.6c2.6-.3 4.9 1.1 5.6 4.4"/></svg></div>
+      <h1>함께 보기 참가</h1>
+      <p>함께 보기를 시작한 사람에게 받은 <b>참가 코드 6자리</b>를 넣어 주세요. 호스트가 허락하면 화면이 보여요.</p>
+      <form id="jf" autocomplete="off"><input id="code" class="in tgcode" maxlength="6" placeholder="ABC123" spellcheck="false" aria-label="참가 코드"><button class="btn pri" id="jbtn">참가</button></form>
+      <p class="tgmsg" id="jmsg" role="status"></p>
+      <ul class="tgnote">
+        <li>Finder 에서 Paticle 에 로그인되어 있어야 해요. 호스트에게는 내 Paticle 이름이 보여요.</li>
+        <li>호스트가 '함께 하기'를 허락하면 클릭 · 입력 · 파일 올리기를 할 수 있어요. 파일은 내가 고른 것만 호스트에게 가요.</li>
+        <li>복사 · 붙여넣기는 내 클립보드를 써요. 호스트의 클립보드는 볼 수 없어요.</li>
+      </ul>
+    </div>
+  </section>
+  <section id="live" class="tglive" hidden>
+    <header class="tgbar">
+      <span class="tgdot" id="dot"></span>
+      <b id="who">연결하는 중…</b>
+      <span class="tgmode" id="mode"></span>
+      <span class="tgpeers" id="peers"></span>
+      <span class="sp"></span>
+      <button class="btn" id="ctrlreq" hidden>함께 하기 요청</button>
+      <button class="btn danger" id="leave">나가기</button>
+    </header>
+    <div class="tgstage" id="stage" tabindex="-1">
+      <video id="vid" autoplay muted playsinline></video>
+      <div class="tgcover" id="cover"><div><div class="spin"></div><p id="covert">호스트 화면을 받는 중이에요…</p></div></div>
+      <textarea id="kb" class="tgkb" aria-label="입력" spellcheck="false" autocomplete="off"></textarea>
+    </div>
+    <div class="tgfile" id="fileask" hidden>
+      <div class="tgcard sm"><h2>파일을 골라 주세요</h2><p>호스트 탭에서 파일 올리기를 눌렀어요. 내 컴퓨터에서 고른 파일이 호스트 페이지에 들어가요. (한 파일 25MB까지)</p>
+        <p class="tgmsg" id="fmsg"></p>
+        <div class="acts"><button class="btn" id="fcancel">취소</button><button class="btn pri" id="fpick">파일 고르기</button></div>
+        <input type="file" id="finput" hidden></div>
+    </div>
+    <div id="ended" class="tgfile" hidden><div class="tgcard sm"><h2 id="endt">함께 보기가 끝났어요</h2><p id="endd"></p><div class="acts"><button class="btn pri" id="again">다른 코드로 참가</button></div></div></div>
+  </section>
+  <div id="toast" role="status" hidden></div>
+  <script src="together.js"></script>
+</body>
+</html>

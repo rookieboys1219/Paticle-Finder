@@ -4,7 +4,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const SENDS = ['navigate', 'back', 'forward', 'reload', 'stop', 'home', 'new-tab', 'close-tab', 'activate', 'move-tab', 'mute', 'zoom',
-  'find', 'find-stop', 'new-window', 'devtools', 'print', 'open-downloads', 'show-file', 'clear-data', 'menu', 'bookmark', 'reopen', 'overlay', 'install-update', 'check-update', 'tab-menu', 'shield', 'dl', 'dl-clear', 'reader', 'side', 'edit-menu', 'site-perm', 'site-clear', 'open-internal', 'pw-answer', 'tab-detach', 'group', 'palette-go', 'vtabs', 'media-act', 'copy-url', 'site-set', 'mc-stop', 'hl-act', 'rl-toggle'];
+  'find', 'find-stop', 'new-window', 'devtools', 'print', 'open-downloads', 'show-file', 'clear-data', 'menu', 'bookmark', 'reopen', 'overlay', 'install-update', 'check-update', 'tab-menu', 'shield', 'dl', 'dl-clear', 'reader', 'side', 'edit-menu', 'site-perm', 'site-clear', 'open-internal', 'pw-answer', 'tab-detach', 'group', 'palette-go', 'vtabs', 'media-act', 'copy-url', 'site-set', 'mc-stop', 'hl-act', 'rl-toggle', 'space-menu', 'focus-menu', 'tg-menu'];
 const EVENTS = ['tabs', 'focus-address', 'find-open', 'find-result', 'download', 'toast', 'update', 'downloads', 'dl-open', 'pw-ask', 'group-rename', 'theme', 'palette', 'share-open', 'hl-note', 'notifs', 'notif-open'];
 
 contextBridge.exposeInMainWorld('finder', {
