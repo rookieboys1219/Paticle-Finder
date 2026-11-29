@@ -39,7 +39,7 @@ if (process.platform === 'win32' && !process.windowsStore) { try { app.setAppUse
 /* ---------------- 북마크 · 방문 기록 (시크릿 창은 남기지 않는다) ---------------- */
 const DATA_FILE = () => path.join(app.getPath('userData'), 'finder-data.json');
 const ACCENTS = ['paticle', 'blue', 'green', 'pink', 'orange'];
-const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, dlSort: false, dlNotify: true, adKr: true, adCookie: true, newtab: 'finder', sleep: 30, theme: 'system', accent: 'paticle', vtabs: false, vtNarrow: false, gestures: true, drawerDays: 0, darkSites: false };
+const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, dlSort: false, dlNotify: true, adKr: true, adCookie: true, newtab: 'finder', sleep: 30, theme: 'system', accent: 'paticle', vtabs: false, vtNarrow: false, gestures: true, drawerDays: 0, darkSites: false, trAuto: false };
 let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {}, bmDel: [], drawer: [], readlist: [], rlDel: [], hl: {}, spaces: [], focus: { until: 0, block: null, mins: 25 }, webPanels: [], apps: [], watch: [], macros: [], sessions: [], site: {}, nt: { bg: 'none', img: '', ts: 0, clock: true, weather: false, city: '', lat: 0, lon: 0, sites: true, pins: [] }, stats: { days: {}, who: {} }, setT: 0, sync: { on: false, last: 0, account: '', err: '' } }, saveT = 0;
 function loadDB() {
   try {
@@ -51,7 +51,7 @@ function loadDB() {
     if (Array.isArray(j.ntHide)) DB.ntHide = j.ntHide.slice(-200);
     if (Array.isArray(j.bmDel)) DB.bmDel = j.bmDel.filter(x => x && typeof x.url === 'string').slice(-500);
     DB.setT = +j.setT || 0;
-    if (j.site && typeof j.site === 'object') for (const [h, v] of Object.entries(j.site).slice(0, 2000)) if (v && typeof v === 'object') DB.site[h] = { zoom: +v.zoom > 0 ? +v.zoom : 0, refresh: [0, 30, 60, 300, 900].includes(+v.refresh) ? +v.refresh : 0, mute: !!v.mute, nodark: !!v.nodark };
+    if (j.site && typeof j.site === 'object') for (const [h, v] of Object.entries(j.site).slice(0, 2000)) if (v && typeof v === 'object') DB.site[h] = { zoom: +v.zoom > 0 ? +v.zoom : 0, refresh: [0, 30, 60, 300, 900].includes(+v.refresh) ? +v.refresh : 0, mute: !!v.mute, nodark: !!v.nodark, notr: !!v.notr };
     if (j.stats && typeof j.stats === 'object') DB.stats = { days: j.stats.days && typeof j.stats.days === 'object' ? j.stats.days : {}, who: j.stats.who && typeof j.stats.who === 'object' ? j.stats.who : {} };
     if (j.nt && typeof j.nt === 'object') DB.nt = { ...DB.nt, ...j.nt, pins: Array.isArray(j.nt.pins) ? j.nt.pins.filter(p => p && typeof p.url === 'string').slice(0, 24) : [] };
     if (Array.isArray(j.readlist)) DB.readlist = j.readlist.filter(x => x && isWeb(x.url)).slice(0, 1000);
@@ -93,6 +93,7 @@ function cleanSettings(x) {
     gestures: x.gestures !== false,
     drawerDays: [0, 1, 3, 7, 14].includes(+x.drawerDays) ? +x.drawerDays : 0,
     darkSites: !!x.darkSites,
+    trAuto: !!x.trAuto,
   };
 }
 function saveDB(now) {
@@ -366,7 +367,7 @@ const siteKey = u => { try { const x = new URL(u); return /^https?:$/.test(x.pro
 function siteSet(host, patch) {
   if (!host) return;
   const cur = { zoom: 0, refresh: 0, mute: false, ...(DB.site[host] || {}), ...patch };
-  if (!cur.zoom && !cur.refresh && !cur.mute && !cur.nodark) delete DB.site[host]; else DB.site[host] = cur;
+  if (!cur.zoom && !cur.refresh && !cur.mute && !cur.nodark && !cur.notr) delete DB.site[host]; else DB.site[host] = cur;
   const keys = Object.keys(DB.site); if (keys.length > 2000) delete DB.site[keys[0]];
   saveDB();
 }
@@ -1001,12 +1002,13 @@ function makeView(t) {
     if (!t.W.incognito && /^https?:/.test(t.favicon)) saveIcon(iconHost(wc.getURL()), t.favicon).then(ok => { if (ok) iconsChanged(); }); });
   wc.on('did-start-loading', () => { t.loading = true; t.crashed = false; push(); });
   wc.on('did-stop-loading', () => { t.loading = false; push();
-    if (!t.W.incognito && isWeb(t.url)) { const h = iconHost(t.url); if (h && !DB.icons[h]) setTimeout(() => { if (DB.icons[h]) return; if (/^https?:/.test(t.favicon || '')) saveIcon(h, t.favicon).then(ok => { if (ok) iconsChanged(); else fetchMissingIcon(new URL(t.url).origin); }); else fetchMissingIcon(new URL(t.url).origin); }, 1500); } if (DB.settings.darkSites && !t.darkKey) darkApply(t); if (isWeb(t.url) && hlLive(t.url).length) hlPush(t); });
+    if (!t.W.incognito && isWeb(t.url)) { const h = iconHost(t.url); if (h && !DB.icons[h]) setTimeout(() => { if (DB.icons[h]) return; if (/^https?:/.test(t.favicon || '')) saveIcon(h, t.favicon).then(ok => { if (ok) iconsChanged(); else fetchMissingIcon(new URL(t.url).origin); }); else fetchMissingIcon(new URL(t.url).origin); }, 1500); } if (DB.settings.darkSites && !t.darkKey) darkApply(t); if (isWeb(t.url) && hlLive(t.url).length) hlPush(t); setTimeout(() => { if (!t.loading) trOnLoaded(t); }, 600); });
   wc.on('media-started-playing', () => { t.media = true; t.playing = true; push(); });
   wc.on('media-paused', () => { t.playing = false; push(); });
   wc.on('did-start-navigation', ev => { try { if (ev.isMainFrame && !ev.isSameDocument) { t.blocked = 0; t.media = false; t.playing = false;
     if (focusBlocked(ev.url)) { const u = ev.url; t.url = u; t.focusHeld = true; setImmediate(() => { try { wc.loadURL(focusPage(u)).catch(() => {}); } catch (e) {} }); } } } catch (e) {} });
   wc.on('dom-ready', () => { t.darkKey = null; if (DB.settings.darkSites) darkApply(t); });
+  wc.on('did-start-navigation', ev => { try { if (ev.isMainFrame && !ev.isSameDocument) t.tr = trNew(); } catch (e) {} });   // 다른 페이지로 가면 번역 상태 초기화
   wc.on('did-navigate', (_e, u) => {
     if (String(u).startsWith(READER_PREFIX)) { t.readerOn = true; t.url = t.readerSrc || t.url; push(); return; }
     t.readerOn = false;
@@ -1446,13 +1448,13 @@ function tabState(t) {
   let canBack = false, canFwd = false, zoom = 1;
   try { canBack = wc.navigationHistory.canGoBack(); canFwd = wc.navigationHistory.canGoForward(); zoom = wc.getZoomFactor(); } catch (e) {}
   const sp = W_of(t) && W_of(t).split, si = sp ? sp.ids.indexOf(t.id) : -1;
-  return { id: t.id, title: t.title, url: t.lazy || t.url, split: si >= 0 ? String(si + 1) : '', reader: !!t.readerOn, favicon: favOf(t), bookmarked: isBookmarked(t.lazy || t.url), pinned: !!t.pinned, hl: isWeb(t.url) ? hlLive(t.url).length : 0, rl: inReadlist(t.lazy || t.url), rec: !!t.rec, recN: t.rec ? t.rec.steps.length : 0, macro: t.macro || '', group: t.group || 0, media: !!t.media, playing: !!t.playing, sleeping: !!(t.sleeping && t.lazy), blocked: t.blocked || 0,
+  return { id: t.id, title: t.title, url: t.lazy || t.url, split: si >= 0 ? String(si + 1) : '', reader: !!t.readerOn, tr: (() => { const r = t.tr || trNew(); return { state: r.state, n: r.n, total: r.total, en: r.en, never: isWeb(t.url) && noTr(t.url), dl: TR.dl ? { got: TR.dl.got, total: TR.dl.total } : null }; })(), favicon: favOf(t), bookmarked: isBookmarked(t.lazy || t.url), pinned: !!t.pinned, hl: isWeb(t.url) ? hlLive(t.url).length : 0, rl: inReadlist(t.lazy || t.url), rec: !!t.rec, recN: t.rec ? t.rec.steps.length : 0, macro: t.macro || '', group: t.group || 0, media: !!t.media, playing: !!t.playing, sleeping: !!(t.sleeping && t.lazy), blocked: t.blocked || 0,
     shield: !adEngine ? 'none' : !DB.ad.on ? 'off' : adAllowed(t.lazy || t.url) ? 'allow' : 'on', loading: t.loading, canBack, canFwd, error: t.error || null, crashed: t.crashed, zoom, muted: wc.isAudioMuted(), audible: wc.isCurrentlyAudible() };
 }
 function W_of(t) { if (t && t.W && t.W.tabs.get(t.id) === t) return t.W; for (const W of wins.values()) if (W.tabs.get(t.id) === t) return W; return null; }
 function sendTabs(W) {
   if (!W || !W.win || W.win.isDestroyed()) return;   // 창을 닫는 중에 늦게 온 탭 이벤트는 무시
-  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow, space: (() => { const x = spaceOf(W.space); return x ? { name: x.name, color: x.color } : null; })(), focus: focusOn() ? DB.focus.until : 0, dark: !!DB.settings.darkSites, tg: TG.host ? { code: TG.host.code, n: [...TG.host.peers.values()].filter(p => p.ok).length, mine: TG.host.t.W === W, tab: TG.host.t.id, ctrl: [...TG.host.peers.values()].some(p => p.ok && p.mode === 'ctrl') } : null });
+  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow, space: (() => { const x = spaceOf(W.space); return x ? { name: x.name, color: x.color } : null; })(), focus: focusOn() ? DB.focus.until : 0, dark: !!DB.settings.darkSites, trAuto: !!DB.settings.trAuto, tg: TG.host ? { code: TG.host.code, n: [...TG.host.peers.values()].filter(p => p.ok).length, mine: TG.host.t.W === W, tab: TG.host.t.id, ctrl: [...TG.host.peers.values()].some(p => p.ok && p.mode === 'ctrl') } : null });
   if (!W.incognito) saveSession();
   const t = W.tabs.get(W.active);
   if (t) { const x = spaceOf(W.space); W.win.setTitle((t.title || 'Paticle Finder') + (W.incognito ? ' — 시크릿' : x ? ' — ' + x.name : '') + ' - Paticle Finder'); }
@@ -1462,9 +1464,22 @@ function send(W, ch, data) {
   if (W.vt && (ch === 'tabs' || ch === 'theme' || ch === 'group-rename')) { try { if (!W.vt.webContents.isDestroyed()) W.vt.webContents.send('finder:' + ch, data); } catch (e) {} }
 }
 
+/* 웹 페이지가 다른 프로그램을 여는 주소(mailto:, tel:, zoommtg: 같은 앱 실행 주소)는 물어보고 연다.
+   - 공격에 쓰인 적 있는 위험한 Windows 주소(ms-msdt: 'Follina', search-ms:, ms-officecmd:, file: 등)는 묻지도 않고 막는다
+   - 사이트가 확인 창을 계속 띄워 괴롭히지 못하게, 창마다 한 번에 하나만 묻고, '취소'한 주소는 잠시 다시 묻지 않는다 */
+const EXT_BLOCK = /^(file|ms-msdt|search-ms|search|ms-officecmd|ms-word|ms-excel|ms-powerpoint|ms-visio|ms-access|ms-project|ms-publisher|ms-spd|ms-infopath|ms-cxh|ms-cxh-full|ms-appinstaller|ms-help|hcp|its|ms-its|mk|mhtml|res|shell|vbscript|javascript|jar|jnlp|ldap|ms-search|ms-rd|ms-msdt-|ms-diagnostics|ms-windows-store-launch|microsoft-edge|wscript|cscript|hta|scf|lnk|url):/i;
+const extAsk = { open: new WeakSet(), muted: new Map() };
 function openExternal(W, u) {
-  dialog.showMessageBox(W.win, { type: 'question', buttons: ['열기', '취소'], defaultId: 1, cancelId: 1, title: '외부 프로그램 열기', message: '이 주소를 컴퓨터의 다른 프로그램으로 열까요?', detail: String(u).slice(0, 300) })
-    .then(r => { if (r.response === 0) shell.openExternal(u).catch(() => {}); });
+  u = String(u || '');
+  let scheme = ''; try { scheme = new URL(u).protocol.toLowerCase(); } catch (e) { return; }
+  if (!scheme || EXT_BLOCK.test(scheme)) { send(W, 'toast', '안전하지 않은 주소(' + scheme.replace(/:$/, '') + ')라서 열지 않았어요.'); return; }
+  if (extAsk.open.has(W)) return;                                   // 이미 묻고 있으면 또 띄우지 않는다
+  const key = scheme + (() => { try { return new URL(W.tabs.get(W.active).url).host; } catch (e) { return ''; } })();
+  if ((extAsk.muted.get(key) || 0) > Date.now()) return;            // 방금 '취소'한 것은 30초 동안 다시 묻지 않는다
+  extAsk.open.add(W);
+  dialog.showMessageBox(W.win, { type: 'question', buttons: ['열기', '취소'], defaultId: 1, cancelId: 1, title: '외부 프로그램 열기', message: '이 주소를 컴퓨터의 다른 프로그램으로 열까요?', detail: u.slice(0, 300) })
+    .then(r => { if (r.response === 0) shell.openExternal(u).catch(() => {}); else extAsk.muted.set(key, Date.now() + 30000); })
+    .finally(() => extAsk.open.delete(W));
 }
 
 /* ---------------- 오른쪽 클릭 메뉴 ---------------- */
@@ -1499,6 +1514,7 @@ function contextMenu(W, t, p) {
   }
   if (isWeb(t.url) || t.readerOn) items.push({ label: t.readerOn ? '읽기 모드 끄기' : '읽기 모드로 보기', click: () => toggleReader(W, t) }, { type: 'separator' });
   if (DB.settings.darkSites && isWeb(t.url)) items.push({ label: noDark(t.url) ? '이 사이트도 어둡게 하기' : '이 사이트는 어둡게 하지 않기', click: () => darkSiteToggle(t) }, { type: 'separator' });
+  if (isWeb(t.url) && !p.isEditable) items.push({ label: t.tr && (t.tr.state === 'done' || t.tr.state === 'busy') ? '원문 보기 (번역 끄기)' : '한국어로 번역', click: () => trToggle(W, t) }, { type: 'separator' });
   items.push(
     { label: '뒤로', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
     { label: '앞으로', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
@@ -2668,6 +2684,200 @@ function capEdit(W, t, png) {
   newTab(W, 'finder://capture/#' + id, true, t ? t.id : 0);
 }
 
+/* ================= 페이지 번역 (영어 → 한국어, 이 컴퓨터 안에서) =================
+   - 번역 엔진(finder-translate.exe)은 설치 파일 안에 들어 있고, 모델(약 250MB)은 처음 번역할 때
+     이 저장소의 Release "translate-model-1" 에서 한 번 받아 사용자 폴더에 풀어 둔다. 그 뒤로는 인터넷 없이 번역한다.
+   - 페이지의 글은 이 컴퓨터 밖으로 나가지 않는다. 같은 문장은 기억해 두고 다시 번역하지 않는다.
+   - 크롬처럼: 영어 페이지를 열면 주소창에 번역 단추가 생기고, 사이트마다 한 번 "번역할까요?"를 물어본다. */
+const TR_REL = process.env.FINDER_TR_BASE || 'https://github.com/rookieboys1219/Paticle-Finder/releases/download/translate-model-1/';
+const TR_ZIP = 'finder-translate-model.zip';
+const TR = { proc: null, readyP: null, seq: 0, wait: new Map(), idleT: 0, dl: null, dlP: null, cache: null, cacheT: 0, offered: new Set(), pushT: 0 };
+const trExe = () => path.join(app.isPackaged ? process.resourcesPath : __dirname, 'local-translation', 'finder-translate', process.platform === 'win32' ? 'finder-translate.exe' : 'finder-translate');
+const trModelDir = () => path.join(app.getPath('userData'), 'translate-model');
+const trHasEngine = () => { try { return fs.existsSync(trExe()); } catch (e) { return false; } };
+const trHasModel = () => { try { return fs.existsSync(path.join(trModelDir(), 'manifest.json')) && fs.existsSync(path.join(trModelDir(), 'model.bin')); } catch (e) { return false; } };
+function trModelInfo() {
+  if (!trHasModel()) return null;
+  let size = 0, man = {};
+  try { for (const n of fs.readdirSync(trModelDir())) { try { size += fs.statSync(path.join(trModelDir(), n)).size; } catch (e) {} } } catch (e) {}
+  try { man = JSON.parse(fs.readFileSync(path.join(trModelDir(), 'manifest.json'), 'utf8')); } catch (e) {}
+  return { size, model: String(man.model || ''), license: String(man.license || ''), by: String(man.by || '') };
+}
+const noTr = u => !!(DB.site[siteKey(u)] || {}).notr;
+function trPush() { if (TR.pushT) return; TR.pushT = setTimeout(() => { TR.pushT = 0; for (const W of wins.values()) sendTabs(W); }, 200); }
+
+/* 번역 기억 (같은 문장은 다시 번역하지 않는다). 최대 2만 문장, 사용자 폴더에 저장 */
+const trCacheFile = () => path.join(app.getPath('userData'), 'translate-cache.json');
+function trCache() {
+  if (TR.cache) return TR.cache;
+  TR.cache = new Map();
+  try { const j = JSON.parse(fs.readFileSync(trCacheFile(), 'utf8')); if (Array.isArray(j)) for (const [k, v] of j.slice(-20000)) if (typeof k === 'string' && typeof v === 'string') TR.cache.set(k, v); } catch (e) {}
+  return TR.cache;
+}
+function trCachePut(k, v) {
+  const c = trCache(); c.delete(k); c.set(k, v);
+  while (c.size > 20000) c.delete(c.keys().next().value);
+  clearTimeout(TR.cacheT); TR.cacheT = setTimeout(() => { try { fs.writeFileSync(trCacheFile(), JSON.stringify([...c])); } catch (e) {} }, 3000);
+}
+
+/* 모델 받기: Release 의 zip 을 받아(해시 확인) 사용자 폴더에 푼다. 진행률은 탭 상태로 화면에 보인다 */
+function trDownload() {
+  if (TR.dlP) return TR.dlP;
+  TR.dl = { got: 0, total: 0 }; trPush();
+  TR.dlP = (async () => {
+    const ses = session.fromPartition(PARTITION);
+    let want = '';
+    try { const h = await ses.fetch(TR_REL + TR_ZIP + '.sha256', { cache: 'no-store' }); if (h.ok) want = (await h.text()).trim().split(/\s+/)[0].toLowerCase(); } catch (e) {}
+    const r = await ses.fetch(TR_REL + TR_ZIP, { cache: 'no-store' });
+    if (!r.ok || !r.body) throw new Error(r.status === 404 ? 'NOMODEL' : 'HTTP ' + r.status);
+    const total = +r.headers.get('content-length') || 0;
+    const tmp = path.join(app.getPath('temp'), 'finder-translate-' + Date.now() + '.zip');
+    const hash = require('crypto').createHash('sha256'), out = fs.createWriteStream(tmp);
+    const reader = r.body.getReader(); let got = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read(); if (done) break;
+        const b = Buffer.from(value); got += b.length; hash.update(b);
+        if (!out.write(b)) await new Promise(res => out.once('drain', res));
+        TR.dl = { got, total }; trPush();
+      }
+      await new Promise((res, rej) => out.end(err => (err ? rej(err) : res())));
+      if (want && hash.digest('hex') !== want) throw new Error('HASH');
+      const dest = trModelDir(), stage = dest + '-new';
+      fs.rmSync(stage, { recursive: true, force: true }); fs.mkdirSync(stage, { recursive: true });
+      const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'unzip';
+      const args = process.platform === 'win32' ? ['-xf', tmp, '-C', stage] : ['-q', tmp, '-d', stage];
+      await new Promise((res, rej) => execFile(tar, args, { windowsHide: true }, e => (e ? rej(e) : res())));
+      let root = stage;
+      if (!fs.existsSync(path.join(root, 'manifest.json'))) { const sub = fs.readdirSync(stage).map(n => path.join(stage, n)).find(p => fs.existsSync(path.join(p, 'manifest.json'))); if (!sub) throw new Error('BADZIP'); root = sub; }
+      trStop();
+      fs.rmSync(dest, { recursive: true, force: true });
+      fs.renameSync(root, dest);
+      fs.rmSync(stage, { recursive: true, force: true });
+    } finally { try { fs.rmSync(tmp, { force: true }); } catch (e) {} }
+  })().finally(() => { TR.dl = null; TR.dlP = null; trPush(); });
+  return TR.dlP;
+}
+
+/* 엔진 프로세스: 필요할 때 켜고, 3분 동안 안 쓰면 끈다 */
+function trStart() {
+  if (TR.proc && TR.readyP) return TR.readyP;
+  const child = require('child_process').spawn(trExe(), [trModelDir()], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  TR.proc = child;
+  let ok, fail; TR.readyP = new Promise((a, b) => { ok = a; fail = b; }); TR.readyP.catch(() => {});
+  const rl = require('readline').createInterface({ input: child.stdout });
+  rl.on('line', line => {
+    let m; try { m = JSON.parse(line); } catch (e) { return; }
+    if ('ready' in m) { m.ready ? ok() : fail(new Error('MODEL ' + (m.error || ''))); return; }
+    const w = TR.wait.get(m.id); if (!w) return;
+    TR.wait.delete(m.id); clearTimeout(w.to);
+    m.error ? w.rej(new Error(m.error)) : w.res(Array.isArray(m.out) ? m.out : []);
+  });
+  const dead = () => {
+    if (TR.proc === child) { TR.proc = null; TR.readyP = null; }
+    fail(new Error('ENGINE'));
+    for (const w of TR.wait.values()) { clearTimeout(w.to); w.rej(new Error('ENGINE')); }
+    TR.wait.clear();
+  };
+  child.on('exit', dead); child.on('error', dead); child.stdin.on('error', () => {});
+  return TR.readyP;
+}
+function trStop() { const p = TR.proc; TR.proc = null; TR.readyP = null; if (p) { try { p.kill(); } catch (e) {} } }
+async function trTranslate(texts, keep) {   // keep: 번역 기억에 남길지 (시크릿 창은 남기지 않음)
+  const c = trCache(), out = new Array(texts.length), need = [], at = [];
+  texts.forEach((t, i) => { const v = c.get(t); if (v != null) out[i] = v; else { need.push(t); at.push(i); } });
+  if (need.length) {
+    await trStart();
+    const id = ++TR.seq;
+    const res = await new Promise((resolve, reject) => {
+      const to = setTimeout(() => { TR.wait.delete(id); reject(new Error('TIMEOUT')); }, 180000);
+      TR.wait.set(id, { res: resolve, rej: reject, to });
+      try { TR.proc.stdin.write(JSON.stringify({ id, texts: need }) + '\n'); } catch (e) { clearTimeout(to); TR.wait.delete(id); reject(e); }
+    });
+    res.forEach((v, k) => { out[at[k]] = v; if (v && keep) trCachePut(need[k], v); });
+  }
+  clearTimeout(TR.idleT); TR.idleT = setTimeout(trStop, 3 * 60000);
+  return out;
+}
+
+/* 페이지 안에서 하는 일 (Finder 전용 격리 공간 1052, 사이트 스크립트와 따로 논다) */
+const TR_DETECT = `(()=>{const l=(document.documentElement.lang||'').toLowerCase();if(/^ko/.test(l))return false;
+let s='';try{s=(document.body&&document.body.innerText||'').slice(0,6000)}catch(e){}
+const lat=(s.match(/[A-Za-z]/g)||[]).length,ko=(s.match(/[\\uac00-\\ud7af]/g)||[]).length,cjk=(s.match(/[\\u3040-\\u30ff\\u4e00-\\u9fff]/g)||[]).length;
+if(/^en/.test(l))return lat>40&&ko<lat*0.05;
+return lat>300&&ko<lat*0.02&&cjk<lat*0.02&&/\\b(the|and|of|to|is|for|with)\\b/i.test(s)})()`;
+const TR_COLLECT = key => `(()=>{const SKIP='pre,code,kbd,samp,script,style,noscript,textarea,input,select,option,svg,math,[contenteditable=""],[contenteditable=true],[translate=no],.notranslate,[aria-hidden=true]';
+const rows=[];const w=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT);let n;const vh=innerHeight;
+while((n=w.nextNode())){const t=n.data;if(t.length<2||!/[A-Za-z]{2}/.test(t)||/[\\uac00-\\ud7af]/.test(t))continue;const el=n.parentElement;if(!el||el.closest(SKIP))continue;
+const lang=(el.closest('[lang]')||{}).lang||'';if(lang&&!/^en/i.test(lang)&&lang!==document.documentElement.lang)continue;
+let r=null;try{r=el.getBoundingClientRect()}catch(e){};if(r&&r.width===0&&r.height===0&&!el.offsetParent)continue;
+const top=r?r.top:1e9;rows.push({n,o:t,d:top<-200?1e6-top:top>vh?top:-1e6+top});}
+rows.sort((a,b)=>a.d-b.d);window.__ftr={key:${JSON.stringify(key)},rows};return rows.length})()`;
+const TR_READ = (key, start, n) => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return null;return s.rows.slice(${start},${start + n}).map(r=>r.o.trim())})()`;
+const TR_APPLY = (key, start, texts) => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return false;const T=${JSON.stringify(texts)};
+T.forEach((t,i)=>{const r=s.rows[${start}+i];if(!r||!t||!r.n.isConnected||r.n.data!==r.o)return;r.t=r.o.match(/^\\s*/)[0]+t+r.o.match(/\\s*$/)[0];r.n.data=r.t;});return true})()`;
+const TR_RESTORE = key => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return;for(const r of s.rows)if(r.t&&r.n.isConnected&&r.n.data===r.t)r.n.data=r.o;delete window.__ftr})()`;
+const trJS = (t, code) => t.view.webContents.executeJavaScriptInIsolatedWorld(1052, [{ code }]);
+const trNew = () => ({ state: 'idle', n: 0, total: 0, en: false, key: '', err: '' });
+
+/** 번역 시작 · 원문으로 되돌리기 · 진행 중이면 멈추기 */
+async function trToggle(W, t, mode) {
+  if (!t || t.lazy || !isWeb(t.url)) return;
+  if (!t.tr) t.tr = trNew();
+  const s = t.tr;
+  if (s.state === 'busy' || s.state === 'done') { if (mode === 'on') return; const k = s.key; t.tr = { ...trNew(), en: s.en }; trPush(); try { await trJS(t, TR_RESTORE(k)); } catch (e) {} return; }
+  if (mode === 'off') return;
+  if (!trHasEngine()) { send(W, 'toast', '이 Finder 에는 번역 엔진이 들어 있지 않아요. 새 버전으로 업데이트해 주세요.'); return; }
+  const key = require('crypto').randomUUID();
+  t.tr = { ...trNew(), en: s.en, state: 'busy', key }; trPush();
+  const alive = () => t.tr && t.tr.key === key && !t.view.webContents.isDestroyed();
+  try {
+    if (!trHasModel()) { send(W, 'toast', '처음 한 번만 번역 모델(약 250MB)을 받고 있어요. 다 받으면 바로 번역해요.'); await trDownload(); if (!alive()) return; }
+    const total = await trJS(t, TR_COLLECT(key));
+    if (!alive()) return;
+    if (!total) { t.tr = { ...trNew(), en: s.en }; trPush(); send(W, 'toast', '번역할 영어 글을 찾지 못했어요.'); return; }
+    t.tr.total = total; trPush();
+    const STEP = 12;
+    for (let i = 0; i < total; i += STEP) {
+      const texts = await trJS(t, TR_READ(key, i, STEP));
+      if (!alive() || !texts) return;
+      const out = await trTranslate(texts, !W.incognito);
+      if (!alive()) return;
+      await trJS(t, TR_APPLY(key, i, out));
+      t.tr.n = Math.min(total, i + STEP); trPush();
+    }
+    if (alive()) { t.tr.state = 'done'; trPush(); }
+  } catch (e) {
+    if (!alive()) return;
+    try { await trJS(t, TR_RESTORE(key)); } catch (x) {}
+    t.tr = { ...trNew(), en: s.en, err: String(e && e.message || e) }; trPush();
+    const m = String(e && e.message || '');
+    send(W, 'toast', m === 'NOMODEL' ? '번역 모델이 아직 준비되지 않았어요. (저장소에서 "번역 모델 만들기"를 먼저 실행해야 해요)'
+      : /^HTTP|fetch|net::/i.test(m) ? '번역 모델을 받지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.'
+      : m === 'HASH' || m === 'BADZIP' ? '받은 번역 모델 파일이 올바르지 않아요. 다시 해 주세요.'
+      : '번역하지 못했어요. 다시 해 주세요.');
+  }
+}
+/** 페이지를 다 불러오면: 영어인지 보고, 자동 번역이 켜져 있으면 번역, 아니면 사이트마다 한 번 물어본다 */
+async function trOnLoaded(t) {
+  if (!t.tr) t.tr = trNew();
+  if (t.tr.state !== 'idle' || !isWeb(t.url)) return;
+  let en = false; try { en = !!(await trJS(t, TR_DETECT)); } catch (e) {}
+  if (!t.tr || t.tr.state !== 'idle') return;
+  if (en !== t.tr.en) { t.tr.en = en; trPush(); }
+  if (!en || noTr(t.url)) return;
+  const X = W_of(t); if (!X) return;
+  if (DB.settings.trAuto) { trToggle(X, t, 'on'); return; }
+  const h = siteKey(t.url);
+  if (X.active === t.id && !TR.offered.has(h)) { TR.offered.add(h); send(X, 'tr-offer'); }
+}
+function trSetNever(t, on) {
+  const h = siteKey(t.url); if (!h) return;
+  siteSet(h, { notr: !!on });
+  if (on && t.tr && (t.tr.state === 'busy' || t.tr.state === 'done')) trToggle(W_of(t), t, 'off');
+  trPush();
+}
+
 function openPalette(W, mode) { W.ui.webContents.focus(); send(W, 'palette', { mode: mode === 'tabs' ? 'tabs' : 'all' }); }
 const COMMANDS = [
   ['new-tab', '새 탭', 'Ctrl+T', W => newTab(W, newTabUrl(), true)],
@@ -2693,6 +2903,7 @@ const COMMANDS = [
   ['drawer-others', '다른 탭 모두 탭 서랍에 넣기', '', W => { const n = toDrawer(W, W.order.filter(x => x !== W.active)); send(W, 'toast', n ? `탭 ${n}개를 탭 서랍에 넣었어요.` : '넣을 탭이 없어요.'); }],
   ['focus', '집중 모드 시작 (25분) / 남은 시간 메뉴', '', W => (focusOn() ? focusMenu(W, null) : focusStart(25))],
   ['dark', '모든 사이트 어둡게 켜기 / 끄기', '', () => darkToggle(!DB.settings.darkSites)],
+  ['translate', '이 페이지 한국어로 번역 / 원문 보기', '', (W, t) => trToggle(W, t)],
   ['install', '이 사이트를 앱으로 설치', '', (W, t) => { if (!W.incognito) appInstall(W, t); }],
   ['webpanel', '지금 페이지를 웹 패널로 넣기', '', (W, t) => { if (!W.incognito) webPanelAdd(W, t); }],
   ['capedit', '화면 찍고 편집', 'Ctrl+Shift+E', (W, t) => capturePageTo(W, t, 'view', 'edit')],
@@ -2789,6 +3000,17 @@ function paletteResults(W, q, mode) {
   return out.slice(0, q ? 40 : 60).map(({ s, boost, ...x }) => x);
 }
 ipcMain.handle('finder:palette', (e, q, mode) => { const W = winOf(e); return W ? paletteResults(W, q, mode) : []; });
+ipcMain.on('finder:tr', (e, d) => {
+  const W = winOf(e); if (!W || !d) return; const t = W.tabs.get(W.active);
+  if (d.act === 'run') trToggle(W, t);
+  else if (d.act === 'auto') { DB.settings.trAuto = !!d.on; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); if (d.on && t && t.tr && t.tr.en && t.tr.state === 'idle' && !noTr(t.url)) trToggle(W, t, 'on'); }
+  else if (d.act === 'never' && t) trSetNever(t, !!d.on);
+});
+intHandle('tr-state', () => ({ engine: trHasEngine(), model: trModelInfo(), dl: TR.dl, auto: !!DB.settings.trAuto, never: Object.entries(DB.site).filter(([, v]) => v && v.notr).map(([h]) => h) }));
+intHandle('tr-model-get', async () => { try { await trDownload(); return { ok: true }; } catch (e) { return { ok: false, msg: String(e && e.message || e) }; } });
+intHandle('tr-model-del', () => { trStop(); try { fs.rmSync(trModelDir(), { recursive: true, force: true }); } catch (e) {} return true; });
+intHandle('tr-never-del', (T, h) => { h = String(h || ''); if (DB.site[h]) siteSet(h, { notr: false }); trPush(); return true; });
+intHandle('tr-auto', (T, on) => { DB.settings.trAuto = !!on; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); return true; });
 ipcMain.on('finder:space-menu', (e, pos) => { const W = winOf(e); if (W && !W.incognito) spaceMenu(W, pos); });
 ipcMain.on('finder:focus-menu', (e, pos) => { const W = winOf(e); if (W) focusMenu(W, pos); });
 intHandle('b3-state', () => ({
@@ -2848,7 +3070,7 @@ ipcMain.on('finder:palette-go', (e, it) => {
    - 올리는 것: 북마크(지운 기록 포함), 설정(검색 엔진·새 탭·홈·시작·탭 절전·한국 광고 목록), 광고 차단 예외 사이트
    - 올리지 않는 것: 방문 기록, 비밀번호, 다운로드, 사이트 권한
    - 설정에서 켜야만 동작한다 (기본은 꺼짐). 시크릿 창은 관계없다. */
-const SYNC_KEYS = ['search', 'newtab', 'home', 'startup', 'sleep', 'adKr', 'adCookie', 'theme', 'accent', 'gestures'];
+const SYNC_KEYS = ['search', 'newtab', 'home', 'startup', 'sleep', 'adKr', 'adCookie', 'theme', 'accent', 'gestures', 'trAuto'];
 function bmTomb(url) { DB.bmDel = DB.bmDel.filter(x => x.url !== url).concat({ url, ts: Date.now() }).slice(-500); }
 function syncPayload() {
   const st = {}; for (const k of SYNC_KEYS) st[k] = DB.settings[k];
@@ -3041,6 +3263,11 @@ ipcMain.on('finder:menu', (e, pos) => {
     { label: '스페이스', enabled: !W.incognito, submenu: spaceItems(W, null) },
     { label: focusOn() ? '집중 모드 (켜짐)' : '집중 모드', submenu: [{ label: focusOn() ? '집중 모드 단추 메뉴 열기' : '25분 집중하기', click: () => (focusOn() ? focusMenu(W, pos) : focusStart(25)) }, { label: '50분 집중하기', enabled: !focusOn(), click: () => focusStart(50) }, { label: '막을 사이트 고치기', click: () => openInternal(W, 'settings') }] },
     { label: '모든 사이트 어둡게', type: 'checkbox', checked: !!DB.settings.darkSites, click: () => darkToggle(!DB.settings.darkSites) },
+    { label: '페이지 번역', submenu: [
+      { label: t && t.tr && (t.tr.state === 'done' || t.tr.state === 'busy') ? '원문 보기' : '이 페이지 한국어로 번역', enabled: !!(t && isWeb(t.url)), click: () => trToggle(W, t) },
+      { label: '영어 페이지는 항상 번역', type: 'checkbox', checked: !!DB.settings.trAuto, click: () => { DB.settings.trAuto = !DB.settings.trAuto; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); } },
+      { label: '번역 설정', click: () => openInternal(W, 'settings') },
+    ] },
     { label: '설치한 앱', submenu: appsItems(W, t) },
     { label: '함께 보기', enabled: !W.incognito, submenu: TG.host ? [{ label: '함께 보기 관리 (코드 ' + TG.host.code + ')', click: () => tgMenu(W, pos) }, { label: '함께 보기 끝내기', click: () => tgEnd('stop') }]
       : [{ label: '이 탭 함께 보기 시작', enabled: !!(t && isWeb(t.url)) && !TG.guest, click: () => tgStart(W, t) }, { label: '코드로 참가하기', click: () => tgOpenViewer(W) }] },
@@ -3177,6 +3404,7 @@ app.on('before-quit', e => {   // 함께 보기 중이면 끝났다고(나간다
   const jobs = []; if (TG.host) jobs.push(tgEnd('stop')); if (TG.guest) { const G = TG.guest; TG.guest = null; jobs.push(tgSend(G.id, { k: 'leave', to: 'host', pid: G.pid })); }
   Promise.race([Promise.allSettled(jobs), new Promise(r => setTimeout(r, 2500))]).then(() => app.quit());
 });
+app.on('will-quit', () => trStop());
 app.on('before-quit', () => { if (!sessFrozen && [...wins.values()].some(W => !W.incognito)) { saveSession(true); sessFrozen = true; } saveDB(true); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!wins.size && !APP_WINS.size) createWindow(); });

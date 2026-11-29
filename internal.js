@@ -72,6 +72,7 @@ async function settingsPage() {
       <select id="sleep">${[[0, '끄기'], [15, '15분 뒤'], [30, '30분 뒤'], [60, '1시간 뒤'], [120, '2시간 뒤']].map(([v, n]) => `<option value="${v}" ${+S.sleep === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
   </div>
 
+  <div id="trset"></div>
   <div id="b3"></div>
 
   <h2>검색</h2>
@@ -121,7 +122,7 @@ async function settingsPage() {
 
   const set = (k, v) => call('set', k, v).then(() => toast('저장했어요.'));
   V.querySelectorAll('input[name=newtab]').forEach(r => r.addEventListener('change', () => set('newtab', r.value)));
-  drawPasswords(); drawPerms(); drawSync(); drawPrivacy(); drawB3();
+  drawPasswords(); drawPerms(); drawSync(); drawPrivacy(); drawB3(); drawTrSet();
   V.querySelectorAll('input[name=startup]').forEach(r => r.addEventListener('change', () => set('startup', r.value)));
   V.querySelectorAll('input[name=theme]').forEach(r => r.addEventListener('change', () => set('theme', r.value)));
   V.querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', () => { V.querySelectorAll('[data-acc]').forEach(x => x.classList.toggle('on', x === b)); set('accent', b.dataset.acc); }));
@@ -512,4 +513,35 @@ async function drawB3() {
   on('[data-appname]', 'change', async e => { await call('app-rename', e.target.dataset.appname, e.target.value); toast('앱 이름을 바꿨어요.'); });
   on('[data-appopen]', 'click', e => call('app-open', e.currentTarget.dataset.appopen));
   on('[data-appdel]', 'click', async e => { if (await call('app-remove', e.currentTarget.dataset.appdel)) { toast('앱을 지웠어요.'); drawB3(); } });
+}
+
+/* ---------------- 페이지 번역 (영어 → 한국어, 이 컴퓨터 안에서) ---------------- */
+async function drawTrSet() {
+  const box = $('#trset'); if (!box) return;
+  const st = await call('tr-state');
+  const mb = n => (n / 1048576).toFixed(0) + 'MB';
+  const m = st.model;
+  box.innerHTML = `
+  <h2>페이지 번역</h2>
+  <div class="card">
+    <div class="row"><span class="tx"><b>영어 페이지는 항상 한국어로 번역</b><small>영어 페이지를 열면 바로 번역해요. 끄면 크롬처럼 사이트마다 한 번 "번역할까요?"를 물어봐요. 주소창의 번역 단추로 원문을 다시 볼 수 있어요.</small></span><label class="sw"><input type="checkbox" id="trautoset" ${st.auto ? 'checked' : ''}><i></i></label></div>
+    <div class="row"><span class="tx"><b>번역 모델</b><small>${!st.engine ? '이 Finder 에는 번역 엔진이 들어 있지 않아요. 새 버전으로 업데이트해 주세요.'
+      : st.dl ? '받는 중… ' + mb(st.dl.got) + (st.dl.total ? ' / ' + mb(st.dl.total) : '')
+      : m ? '받아 둠 · ' + mb(m.size) + ' · 인터넷 없이 이 컴퓨터 안에서 번역해요. 페이지의 글은 밖으로 나가지 않아요.'
+      : '아직 받지 않았어요. 처음 번역할 때 한 번만 받아요 (약 250MB).'}</small></span>
+      ${st.engine && !st.dl ? (m ? '<button class="btn danger" id="trdel">지우기</button>' : '<button class="btn" id="trget">지금 받기</button>') : ''}</div>
+    ${m && m.model ? `<div class="row"><span class="tx"><small>번역 모델: ${esc(m.by || 'OPUS-MT')} (${esc(m.model)}) · ${esc(m.license || '')}</small></span></div>` : ''}
+    ${st.never.map(h => `<div class="row"><span class="lt">${esc(h.charAt(0).toUpperCase())}</span><span class="tx"><b>${esc(h)}</b><small>번역하지 않는 사이트</small></span><button class="ibtn" data-trnever="${esc(h)}" title="목록에서 빼기">${IC.x}</button></div>`).join('')}
+  </div>`;
+  const on = (sel, ev, fn) => box.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn));
+  on('#trautoset', 'change', async e => { await call('tr-auto', e.target.checked); toast(e.target.checked ? '영어 페이지를 열면 바로 번역해요.' : '사이트마다 번역할지 물어볼게요.'); });
+  on('#trget', 'click', async e => {
+    e.target.disabled = true; toast('번역 모델을 받고 있어요.');
+    const poll = setInterval(drawTrSet, 1000);
+    const r = await call('tr-model-get'); clearInterval(poll);
+    toast(r && r.ok ? '번역 모델을 받았어요.' : r && r.msg === 'NOMODEL' ? '번역 모델이 아직 준비되지 않았어요.' : '번역 모델을 받지 못했어요. 인터넷 연결을 확인해 주세요.');
+    drawTrSet();
+  });
+  on('#trdel', 'click', async () => { await call('tr-model-del'); toast('번역 모델을 지웠어요. 다음에 번역할 때 다시 받아요.'); drawTrSet(); });
+  on('[data-trnever]', 'click', async e => { await call('tr-never-del', e.currentTarget.dataset.trnever); drawTrSet(); });
 }

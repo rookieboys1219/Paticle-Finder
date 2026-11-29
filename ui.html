@@ -24,6 +24,7 @@
       <input id="addr" spellcheck="false" placeholder="Paticle에서 검색하거나 주소를 입력하세요" aria-label="주소와 검색">
       <span id="recchip" class="recchip" hidden><i></i><b id="recn">기록 중</b><button type="button" id="recstop" title="기록 끝내고 저장">끝내기</button><button type="button" id="recdrop" title="기록 버리기" aria-label="기록 버리기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
       <button type="button" id="zoom" class="chip" hidden title="원래 크기로 (Ctrl+0)"></button>
+      <button type="button" id="trb" class="ib sm trb" hidden title="페이지 번역" aria-label="페이지 번역" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 5h9M7.5 3v2M5 5c.6 3 2.6 5.3 5.5 6.6"/><path d="M10.5 5c-.7 3.6-3.1 6.6-6.8 8.2"/><path d="M12.5 21l4-9.5 4 9.5M14 17.6h5"/></svg><i class="trdot"></i></button>
       <button type="button" id="reader" class="ib sm" hidden title="읽기 모드 (F9)" aria-label="읽기 모드" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/></svg></button>
       <button type="button" id="shield" class="shield" hidden title="광고·추적 차단" aria-label="광고·추적 차단"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path class="sl" d="M4 4l16 16"/></svg><b id="shieldn"></b></button>
       <button type="button" id="hlb" class="ib sm hlb" hidden title="이 페이지의 하이라이트" aria-label="하이라이트"><svg viewBox="0 0 24 24"><path d="M9 11l-4 4v4h4l4-4"/><path d="M14 6l4 4-6 6-4-4z"/><path d="M15 5l2-2 4 4-2 2"/></svg><b id="hln"></b></button>
@@ -67,6 +68,17 @@
   <section id="hlp" role="dialog" aria-label="하이라이트" hidden><header><b>이 페이지의 하이라이트</b><button type="button" class="lk" id="hlbang">Bang 메모로 보내기</button></header><ul id="hll"></ul><p class="hlh">글을 드래그한 뒤 오른쪽 클릭 → 형광펜 칠하기</p></section>
   <section id="hlnote" role="dialog" aria-label="메모" hidden><header><b>형광펜 + 메모</b></header><p id="hlq" class="hlq"></p><textarea id="hltext" class="spin ta" maxlength="1000" placeholder="메모를 적어요"></textarea><div class="hlc"><button type="button" class="hlsw y on" data-c="yellow" title="노랑"></button><button type="button" class="hlsw g" data-c="green" title="초록"></button><button type="button" class="hlsw p" data-c="pink" title="분홍"></button><button type="button" class="hlsw b" data-c="blue" title="파랑"></button></div><div class="qra"><button type="button" class="btn2" id="hlcancel">취소</button><button type="button" class="btn2 pri" id="hlsave">칠하고 저장</button></div></section>
   <section id="notifp" role="dialog" aria-label="알림 센터" hidden><header><b>알림 센터</b><button type="button" class="lk" id="ntrefresh">새로 고침</button></header><div id="ntbody"></div></section>
+  <section id="trp" role="dialog" aria-label="페이지 번역" hidden>
+    <header><span class="trico"><svg viewBox="0 0 24 24"><path d="M3 5h9M7.5 3v2M5 5c.6 3 2.6 5.3 5.5 6.6"/><path d="M10.5 5c-.7 3.6-3.1 6.6-6.8 8.2"/><path d="M12.5 21l4-9.5 4 9.5M14 17.6h5"/></svg></span><b id="trtitle">이 페이지를 한국어로 번역할까요?</b><button type="button" class="ib sm" id="trx" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="trbody">
+      <p id="trmsg">영어 → 한국어</p>
+      <div class="trbar" id="trbarw" hidden><i id="trbar"></i></div>
+      <div class="tracts"><button type="button" class="btn" id="trorig">원문</button><button type="button" class="btn pri" id="trgo">번역</button></div>
+      <label class="trck"><input type="checkbox" id="trauto"><span>영어 페이지는 항상 번역</span></label>
+      <label class="trck"><input type="checkbox" id="trnever"><span>이 사이트는 번역하지 않기</span></label>
+    </div>
+    <p class="trnote">이 컴퓨터 안에서 번역해요. 페이지의 글이 밖으로 나가지 않아요.</p>
+  </section>
   <section id="mediap" role="dialog" aria-label="미디어 제어" hidden><header><b>재생 중</b></header><ul id="medial"></ul></section>
   <section id="pal" role="dialog" aria-label="명령 팔레트" hidden>
     <div class="palin"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="palq" spellcheck="false" autocomplete="off" aria-label="찾기"></div>

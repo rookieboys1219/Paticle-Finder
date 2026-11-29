@@ -123,7 +123,7 @@ function drawB3() {
 $('spc').addEventListener('click', () => { const r = $('spc').getBoundingClientRect(); F.send('space-menu', { x: r.left, y: r.bottom + 4 }); });
 $('tgb').addEventListener('click', () => { const r = $('tgb').getBoundingClientRect(); F.send('tg-menu', { x: r.left, y: r.bottom + 4 }); });
 $('focusb').addEventListener('click', () => { const r = $('focusb').getBoundingClientRect(); F.send('focus-menu', { x: r.left, y: r.bottom + 4 }); });
-function draw() { drawTabs(); drawBar(); drawB3(); $('media').hidden = !S.tabs.some(t => t.media || t.audible); if (!$('mediap').hidden) drawMedia(); }
+function draw() { drawTabs(); drawBar(); drawB3(); drawTr(); $('media').hidden = !S.tabs.some(t => t.media || t.audible); if (!$('mediap').hidden) drawMedia(); }
 
 /* 테마: 밝게·어둡게는 운영체제 색 설정(nativeTheme)을 CSS 가 따라가고, 강조색은 클래스로 */
 const ACC = ['blue', 'green', 'pink', 'orange'];
@@ -262,7 +262,7 @@ function drawSugg() {
   if (SG.hidden) { SG.hidden = false; setOverlay(); }
 }
 function closeSugg() { if (!SG.hidden) { SG.hidden = true; setOverlay(); } sugg = []; sel = -1; }
-function setOverlay() { F.send('overlay', !$('sugg').hidden || !$('dlp').hidden || !$('sitep').hidden || !$('pwask').hidden || !$('pal').hidden || !$('mediap').hidden || !$('sharep').hidden || !$('tprev').hidden || !$('hlp').hidden || !$('hlnote').hidden || !$('notifp').hidden); }
+function setOverlay() { F.send('overlay', !$('sugg').hidden || !$('dlp').hidden || !$('sitep').hidden || !$('pwask').hidden || !$('pal').hidden || !$('mediap').hidden || !$('sharep').hidden || !$('tprev').hidden || !$('hlp').hidden || !$('hlnote').hidden || !$('notifp').hidden || !$('trp').hidden); }
 addr.addEventListener('input', async () => {
   const q = addr.value.trim(), my = ++sugSeq;
   if (!q) { closeSugg(); return; }
@@ -590,3 +590,41 @@ $('recdrop').addEventListener('click', () => F.send('mc-stop', true));
 
 // 아이콘 그림을 못 불러오면 빈 그림 대신 기본 동그라미로
 document.addEventListener('error', e => { const im = e.target; if (im && im.tagName === 'IMG' && im.closest('.tab, .vt')) { const d = document.createElement('span'); d.className = 'dot'; im.replaceWith(d); } }, true);
+
+/* ---------- 페이지 번역 (영어 → 한국어, 이 컴퓨터 안에서) ---------- */
+const TRP = $('trp');
+const mb = n => (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + 'MB';
+function drawTr() {
+  const t = cur(), r = t && t.tr, web = !!(t && /^https?:/.test(t.url || ''));
+  const busy = !!(r && r.state === 'busy'), done = !!(r && r.state === 'done');
+  const b = $('trb');
+  b.hidden = !web || !r || (!r.en && !busy && !done);
+  b.classList.toggle('on', done); b.classList.toggle('busy', busy);
+  b.setAttribute('aria-pressed', done ? 'true' : 'false');
+  b.title = busy ? '번역하는 중' : done ? '번역됨 · 누르면 원문 보기' : '페이지 번역';
+  if (TRP.hidden) return;
+  if (!web) { closeTr(); return; }
+  const dl = r && r.dl;
+  $('trtitle').textContent = done ? '한국어로 번역했어요' : busy ? '번역하는 중이에요' : '이 페이지를 한국어로 번역할까요?';
+  let msg = '영어 → 한국어', pct = -1;
+  if (busy && dl) { msg = '처음 한 번만 번역 모델을 받는 중… ' + (dl.total ? mb(dl.got) + ' / ' + mb(dl.total) : mb(dl.got)); pct = dl.total ? dl.got / dl.total : 0; }
+  else if (busy) { msg = r.total ? '번역하는 중… ' + r.n + ' / ' + r.total : '페이지의 글을 모으는 중…'; pct = r.total ? r.n / r.total : 0; }
+  else if (done) msg = '영어 → 한국어 · 번역됨';
+  $('trmsg').textContent = msg;
+  $('trbarw').hidden = pct < 0; if (pct >= 0) $('trbar').style.width = Math.round(pct * 100) + '%';
+  $('trgo').textContent = busy ? '멈추기' : done ? '다시 번역됨' : '번역';
+  $('trgo').disabled = done;
+  $('trorig').disabled = !busy && !done;
+  $('trauto').checked = !!S.trAuto;
+  $('trnever').checked = !!(r && r.never);
+}
+function openTr() { TRP.hidden = false; setOverlay(); drawTr(); }
+function closeTr() { if (!TRP.hidden) { TRP.hidden = true; setOverlay(); } }
+$('trb').addEventListener('click', () => (TRP.hidden ? openTr() : closeTr()));
+$('trx').addEventListener('click', closeTr);
+$('trgo').addEventListener('click', () => { const r = cur() && cur().tr; if (r && r.state === 'done') return; F.send('tr', { act: 'run' }); if (r && r.state === 'busy') closeTr(); });
+$('trorig').addEventListener('click', () => { const r = cur() && cur().tr; if (r && (r.state === 'done' || r.state === 'busy')) F.send('tr', { act: 'run' }); closeTr(); });
+$('trauto').addEventListener('change', e => F.send('tr', { act: 'auto', on: e.target.checked }));
+$('trnever').addEventListener('change', e => { F.send('tr', { act: 'never', on: e.target.checked }); if (e.target.checked) { closeTr(); toast('이 사이트는 번역하지 않을게요. 주소창의 번역 단추로 언제든 다시 번역할 수 있어요.'); } });
+document.addEventListener('mousedown', e => { if (!TRP.hidden && !TRP.contains(e.target) && !e.target.closest('#trb')) closeTr(); });
+F.on('tr-offer', () => { if ($('pal').hidden && $('sugg').hidden) openTr(); });
