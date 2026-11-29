@@ -1,4 +1,4 @@
-// 함께 보기: 호스트 엔진(숨겨 둔 화면, ?host=1)과 참가자 화면(탭)을 같은 파일이 맡는다
+// 화면 공유: 호스트 엔진(숨겨 둔 화면, ?host=1)과 참가자 화면(탭)을 같은 파일이 맡는다
 'use strict';
 (() => {
   const API = window.finderInt;
@@ -18,7 +18,7 @@
 
   /* ================= 호스트 엔진 ================= */
   function host() {
-    document.title = '함께 보기 (호스트)';
+    document.title = '화면 공유 (호스트)';
     const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 800;
     const cx = cv.getContext('2d');
     const stream = cv.captureStream(15), track = stream.getVideoTracks()[0];
@@ -103,31 +103,31 @@
     const cleanup = () => { try { if (S.pc) S.pc.close(); } catch (e) {} S.pc = null; S.dc = null; S.joined = false; $('#dot').className = 'tgdot'; };
     const jmsg = m => { $('#jmsg').textContent = m; };
     show('join');
-    if (role.hosting) jmsg('지금 내 탭을 함께 보기로 공유하는 중이라 참가할 수 없어요.');
+    if (role.hosting) jmsg('지금 내 탭을 화면 공유로 공유하는 중이라 참가할 수 없어요.');
     const h = String(location.hash || '').slice(1).toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6);
     $('#code').value = h;
     $('#code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
     $('#jf').addEventListener('submit', async e => {
       e.preventDefault();
       const code = $('#code').value.trim();
-      $('#jbtn').disabled = true; jmsg('함께 보기를 찾는 중이에요…');
+      $('#jbtn').disabled = true; jmsg('화면 공유를 찾는 중이에요…');
       const r = await call('tg-join', code).catch(err => ({ ok: false, msg: String(err && err.message || err) }));
       $('#jbtn').disabled = false;
       if (!r || !r.ok) { jmsg((r && r.msg) || '참가하지 못했어요.'); return; }
       S.pid = r.pid; S.joined = true;
-      document.title = '함께 보기 — ' + r.host;
+      document.title = '화면 참여: ' + r.host;
       $('#who').textContent = `${r.host} 님의 화면`; $('#mode').textContent = '허락을 기다리는 중';
       $('#covert').textContent = `${r.host} 님이 허락하면 화면이 보여요.`;
       show('live');
     });
     if (h.length === 6 && !role.hosting && !role.busy) setTimeout(() => $('#jbtn').click(), 200);
     $('#again').addEventListener('click', () => { location.hash = ''; location.reload(); });
-    $('#leave').addEventListener('click', () => { call('tg-leave'); ended('함께 보기에서 나왔어요', ''); });
-    $('#ctrlreq').addEventListener('click', () => { call('tg-signal', { k: 'ctrl-req' }); $('#ctrlreq').disabled = true; toast('호스트에게 함께 하기를 요청했어요.'); });
+    $('#leave').addEventListener('click', () => { call('tg-leave'); ended('화면 참여를 끝냈어요', ''); });
+    $('#ctrlreq').addEventListener('click', () => { call('tg-signal', { k: 'ctrl-req' }); $('#ctrlreq').disabled = true; toast('호스트에게 같이 조작를 요청했어요.'); });
 
     const setMode = m => {
       S.mode = m;
-      $('#mode').textContent = m === 'ctrl' ? '함께 하기 — 클릭 · 입력할 수 있어요' : '보기만';
+      $('#mode').textContent = m === 'ctrl' ? '같이 조작 중이에요. 클릭하고 입력할 수 있어요' : '보기만';
       $('#mode').className = 'tgmode ' + (m === 'ctrl' ? 'on' : '');
       $('#ctrlreq').hidden = m === 'ctrl'; $('#ctrlreq').disabled = false;
       $('#stage').classList.toggle('ctrl', m === 'ctrl');
@@ -145,9 +145,9 @@
       if (!m) return;
       if (m.k === 'approved') { setMode(m.mode); $('#covert').textContent = '연결하는 중이에요…'; $('#dot').className = 'tgdot wait'; }
       else if (m.k === 'deny') ended('들어가지 못했어요', m.why === 'full' ? '자리가 꽉 찼어요. (호스트 말고 최대 4명)' : '호스트가 참가를 허락하지 않았어요.');
-      else if (m.k === 'kick') ended('호스트가 함께 보기에서 내보냈어요', '');
-      else if (m.k === 'end') ended('호스트가 함께 보기를 끝냈어요', '');
-      else if (m.k === 'mode') { setMode(m.mode); if (m.denied) toast('호스트가 함께 하기 요청을 거절했어요.'); else toast(m.mode === 'ctrl' ? '이제 함께 조작할 수 있어요.' : '보기만 모드로 바뀌었어요.'); }
+      else if (m.k === 'kick') ended('호스트가 화면 공유에서 내보냈어요', '');
+      else if (m.k === 'end') ended('호스트가 화면 공유를 끝냈어요', '');
+      else if (m.k === 'mode') { setMode(m.mode); if (m.denied) toast('호스트가 같이 조작 요청을 거절했어요.'); else toast(m.mode === 'ctrl' ? '이제 함께 조작할 수 있어요.' : '보기만 모드로 바뀌었어요.'); }
       else if (m.k === 'offer') {
         const pc = new RTCPeerConnection({ iceServers: ICE }); S.pc = pc;
         pc.ontrack = e => { const v = $('#vid'); v.srcObject = e.streams[0] || new MediaStream([e.track]); v.play().catch(() => {}); };
@@ -192,7 +192,7 @@
     stage.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       kb.focus({ preventScroll: true });
-      if (S.mode !== 'ctrl') { if (S.joined && S.dc) toast("보기만 모드예요. 조작하려면 '함께 하기 요청'을 눌러 주세요."); return; }
+      if (S.mode !== 'ctrl') { if (S.joined && S.dc) toast("보기만 모드예요. 조작하려면 '같이 조작 요청'을 눌러 주세요."); return; }
       const p = norm(e); if (!p) return; e.preventDefault();
       stage.setPointerCapture(e.pointerId);
       sendIn({ t: 'down', ...p, n: e.detail || 1, shift: e.shiftKey });

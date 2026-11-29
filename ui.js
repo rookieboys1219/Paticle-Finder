@@ -110,8 +110,12 @@ function drawBar() {
 let focusTimer = 0;
 function drawB3() {
   const sp = S.space, c = $('spc');
-  c.hidden = !sp; if (sp) { c.className = 'spc gk-' + sp.color; $('spcn').textContent = sp.name; }
-  const tg = S.tg, tb = $('tgb'); tb.hidden = !tg; if (tg) { $('tgbt').textContent = '함께 ' + tg.code + (tg.n ? ' · ' + tg.n + '명' : ''); tb.classList.toggle('ctrl', !!tg.ctrl); }
+  c.hidden = true;
+  const w = $('spsw'); w.hidden = !!S.incognito;
+  w.className = 'spsw' + (sp ? ' named gk-' + sp.color : '') + (sp && sp.focus ? ' focus' : '');
+  $('spswn').textContent = sp ? sp.name : '';
+  if (!$('spp').hidden) drawSpaces();
+  const tg = S.tg, tb = $('tgb'); tb.hidden = !tg; if (tg) { $('tgbt').textContent = '공유 ' + tg.code + (tg.n ? ' · ' + tg.n + '명' : ''); tb.classList.toggle('ctrl', !!tg.ctrl); }
   const fb = $('focusb'); fb.hidden = !S.focus;
   clearInterval(focusTimer);
   if (S.focus) {
@@ -123,7 +127,7 @@ function drawB3() {
 $('spc').addEventListener('click', () => { const r = $('spc').getBoundingClientRect(); F.send('space-menu', { x: r.left, y: r.bottom + 4 }); });
 $('tgb').addEventListener('click', () => { const r = $('tgb').getBoundingClientRect(); F.send('tg-menu', { x: r.left, y: r.bottom + 4 }); });
 $('focusb').addEventListener('click', () => { const r = $('focusb').getBoundingClientRect(); F.send('focus-menu', { x: r.left, y: r.bottom + 4 }); });
-function draw() { drawTabs(); drawBar(); drawB3(); drawTr(); $('media').hidden = !S.tabs.some(t => t.media || t.audible); if (!$('mediap').hidden) drawMedia(); }
+function draw() { drawTabs(); drawBar(); drawB3(); drawTr(); drawPage(); $('media').hidden = !S.tabs.some(t => t.media || t.audible); if (!$('mediap').hidden) drawMedia(); }
 
 /* 테마: 밝게·어둡게는 운영체제 색 설정(nativeTheme)을 CSS 가 따라가고, 강조색은 클래스로 */
 const ACC = ['blue', 'green', 'pink', 'orange'];
@@ -253,22 +257,25 @@ const SI = {
   bookmark: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.9 6.4.6-4.8 4.3 1.4 6.2L12 16.9 6.4 20l1.4-6.2L3 9.5l6.4-.6L12 3z"/></svg>',
   history: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   search: IC.search,
+  kw: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h6"/><circle cx="17" cy="16" r="3"/><path d="M19.2 18.2 21 20"/></svg>',
 };
 function placeSugg() { const r = $('omni').getBoundingClientRect(); SG.style.left = r.left + 'px'; SG.style.width = r.width + 'px'; }
 function drawSugg() {
   if (!sugg.length) { closeSugg(); return; }
   placeSugg();
-  SG.innerHTML = sugg.map((x, i) => `<li role="option" data-i="${i}" class="${i === sel ? 'on' : ''}" aria-selected="${i === sel}">${SI[x.kind] || SI.history}<span class="st"><b>${esc(x.kind === 'search' ? x.title : (x.title || shown(x.url)))}</b>${x.kind === 'search' ? '' : `<small>${esc(shown(x.url))}</small>`}</span>${x.kind === 'bookmark' ? '<span class="k">북마크</span>' : ''}</li>`).join('');
+  SG.innerHTML = sugg.map((x, i) => `<li role="option" data-i="${i}" class="${i === sel ? 'on' : ''}" aria-selected="${i === sel}">${SI[x.kind] || SI.history}<span class="st"><b>${esc(x.kind === 'search' || x.kind === 'kw' ? x.title : (x.title || shown(x.url)))}</b>${x.kind === 'search' ? '' : x.kind === 'kw' ? `<small>${esc(x.host)}</small>` : `<small>${esc(shown(x.url))}</small>`}</span>${x.kind === 'bookmark' ? '<span class="k">북마크</span>' : ''}</li>`).join('');
   if (SG.hidden) { SG.hidden = false; setOverlay(); }
 }
 function closeSugg() { if (!SG.hidden) { SG.hidden = true; setOverlay(); } sugg = []; sel = -1; }
-function setOverlay() { F.send('overlay', !$('sugg').hidden || !$('dlp').hidden || !$('sitep').hidden || !$('pwask').hidden || !$('pal').hidden || !$('mediap').hidden || !$('sharep').hidden || !$('tprev').hidden || !$('hlp').hidden || !$('hlnote').hidden || !$('notifp').hidden || !$('trp').hidden); }
+function setOverlay() { F.send('overlay', !$('sugg').hidden || !$('dlp').hidden || !$('sitep').hidden || !$('pwask').hidden || !$('pal').hidden || !$('mediap').hidden || !$('sharep').hidden || !$('tprev').hidden || !$('hlp').hidden || !$('hlnote').hidden || !$('notifp').hidden || !$('trp').hidden || !$('splp').hidden || !$('spp').hidden || !$('tour').hidden || !$('tgqp').hidden); }
 addr.addEventListener('input', async () => {
   const q = addr.value.trim(), my = ++sugSeq;
   if (!q) { closeSugg(); return; }
   const list = await F.suggest(q);
   if (my !== sugSeq || document.activeElement !== addr) return;
-  sugg = [{ kind: 'search', title: `Paticle에서 "${q}" 검색`, q }].concat(list);
+  const km = /^(\S{1,12})(\s+(.*))?$/.exec(addr.value.replace(/^\s+/, '')), kw = km && FD_KW.find(k => k.k === km[1].toLowerCase());
+  if (kw) sugg = [{ kind: 'kw', title: !km[2] ? `${kw.name} 열기` : km[3].trim() ? `${kw.name}에서 "${km[3].trim()}" 검색` : `${kw.name}에서 검색: 이어서 검색어를 쓰세요`, q, host: (() => { try { return new URL(kw.url).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })() }, { kind: 'search', title: `Paticle에서 "${q}" 검색`, q, raw: true }].concat(list);
+  else sugg = [{ kind: 'search', title: `Paticle에서 "${q}" 검색`, q }].concat(list);
   sel = -1; drawSugg();
 });
 addr.addEventListener('keydown', e => {
@@ -278,7 +285,7 @@ addr.addEventListener('keydown', e => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     sel = e.key === 'ArrowDown' ? Math.min(sugg.length - 1, sel + 1) : Math.max(-1, sel - 1);
-    const x = sugg[sel]; if (x && x.kind !== 'search') addr.value = x.url;
+    const x = sugg[sel]; if (x && x.kind !== 'search' && x.kind !== 'kw') addr.value = x.url;
     drawSugg();
   }
 });
@@ -286,17 +293,17 @@ SG.addEventListener('mousedown', e => {
   const li = e.target.closest('li'); if (!li) return;
   e.preventDefault();
   const x = sugg[+li.dataset.i]; if (!x) return;
-  go(x.kind === 'search' ? x.q : x.url);
+  go(x.kind === 'search' || x.kind === 'kw' ? x.q : x.url, x.raw);
 });
 // 목록 바깥(투명한 곳)을 누르면 닫는다
 document.addEventListener('mousedown', e => { const el = e.target && e.target.closest ? e.target : document.body; if (!SG.hidden && !el.closest('#sugg') && !el.closest('#omni')) { closeSugg(); addr.blur(); } });
 window.addEventListener('resize', () => { if (!SG.hidden) placeSugg(); });
-function go(v) { closeSugg(); editing = false; addr.blur(); F.send('navigate', { input: v }); }
+function go(v, raw) { closeSugg(); editing = false; addr.blur(); F.send('navigate', { input: v, raw: !!raw }); }
 $('omni').addEventListener('submit', e => {
   e.preventDefault();
   const x = sel >= 0 ? sugg[sel] : null;
-  const v = x ? (x.kind === 'search' ? x.q : x.url) : addr.value.trim();
-  if (v) go(v);
+  const v = x ? (x.kind === 'search' || x.kind === 'kw' ? x.q : x.url) : addr.value.trim();
+  if (v) go(v, x && x.raw);
 });
 F.on('focus-address', () => { addr.focus(); addr.select(); });
 
@@ -628,3 +635,149 @@ $('trauto').addEventListener('change', e => F.send('tr', { act: 'auto', on: e.ta
 $('trnever').addEventListener('change', e => { F.send('tr', { act: 'never', on: e.target.checked }); if (e.target.checked) { closeTr(); toast('이 사이트는 번역하지 않을게요. 주소창의 번역 단추로 언제든 다시 번역할 수 있어요.'); } });
 document.addEventListener('mousedown', e => { if (!TRP.hidden && !TRP.contains(e.target) && !e.target.closest('#trb')) closeTr(); });
 F.on('tr-offer', () => { if ($('pal').hidden && $('sugg').hidden) openTr(); });
+
+/* ---------- 0.6 Aurora: 주소창 '페이지' 단추 (읽기 모드 · 번역 · 형광펜 · 읽기 목록 · 보내기 · 캡처 · 화면 공유) ---------- */
+function drawPage() {
+  const t = cur(), web = !!(t && (/^https?:/.test(t.url || '') || t.reader));
+  const b = $('pageb'); b.hidden = !web;
+  b.classList.toggle('dot', !!(t && (t.reader || t.hl || t.rl)));
+  b.classList.toggle('on', !!(t && t.reader));
+}
+$('pageb').addEventListener('click', () => { const r = $('pageb').getBoundingClientRect(); F.send('page-menu', { x: Math.round(r.left - 200), y: Math.round(r.bottom + 4) }); });
+F.on('hl-open', () => { if (HP.hidden) openHl(); });
+F.on('site-open', () => { if (SP.hidden) openSite(); });
+
+/* ---------- 화면 분할: 새 칸에 무엇을 띄울지 고르기 ---------- */
+const SPL = $('splp'); let splTabs = [];
+function closeSpl(cancel) { if (SPL.hidden) return; SPL.hidden = true; setOverlay(); if (cancel) F.send('split-add', { kind: 'cancel' }); }
+F.on('split-pick', d => {
+  if (!d) { closeSpl(false); return; }
+  splTabs = d.tabs || [];
+  $('spltitle').textContent = d.of > 2 ? (d.n + '번째 칸에 무엇을 띄울까요?') : '오른쪽 칸에 무엇을 띄울까요?';
+  $('splstep').textContent = d.of > 2 ? d.n + ' / ' + d.of + '칸' : '';
+  $('spllab').hidden = !splTabs.length;
+  $('spltabs').innerHTML = splTabs.map(t => `<li><button type="button" data-tid="${t.id}">${t.fav ? `<img src="${esc(t.fav)}" alt="">` : '<span class="dot"></span>'}<span><b>${esc(t.title || shown(t.url) || '새 탭')}</b><small>${esc(shown(t.url) || '')}</small></span></button></li>`).join('');
+  $('splurl').value = '';
+  SPL.hidden = false; setOverlay();
+  setTimeout(() => $('splurl').focus(), 30);
+});
+$('splhome').addEventListener('click', () => { SPL.hidden = true; setOverlay(); F.send('split-add', { kind: 'home' }); });
+$('splform').addEventListener('submit', e => { e.preventDefault(); const v = $('splurl').value.trim(); if (!v) return; SPL.hidden = true; setOverlay(); F.send('split-add', { kind: 'url', v }); });
+$('spltabs').addEventListener('click', e => { const b = e.target.closest('[data-tid]'); if (!b) return; SPL.hidden = true; setOverlay(); F.send('split-add', { kind: 'tab', id: +b.dataset.tid }); });
+$('splx').addEventListener('click', () => closeSpl(true));
+SPL.addEventListener('keydown', e => { if (e.key === 'Escape') closeSpl(true); });
+document.addEventListener('mousedown', e => { if (!SPL.hidden && !SPL.contains(e.target)) closeSpl(true); });
+
+/* ---------- 0.6 Aurora: 스페이스 — 같은 창에서 탭 묶음 바꾸기 ---------- */
+const SPP = $('spp');
+const SP_ICON = { focus: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>', lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' };
+let spWinMode = false;
+function drawSpaces() {
+  const L = S.spaces || [], cur = S.spaceId || '';
+  $('splist').innerHTML = L.map((x, i) => `<li><button type="button" data-spgo="${esc(x.id)}" class="${x.id === cur ? 'on' : ''} gk-${esc(x.color || 'blue')}">
+    <i class="sd"></i><span class="sn"><b>${esc(x.name)}</b><small>${x.n ? '탭 ' + x.n + '개' : '비어 있음'}${x.focus ? ' · 집중' : ''}${x.sep ? ' · 로그인 따로' : ''}</small></span>
+    ${x.focus ? `<span class="sb" title="집중 스페이스: 막아 둔 사이트를 열지 않아요">${SP_ICON.focus}</span>` : ''}${x.sep ? `<span class="sb" title="로그인 · 쿠키를 따로 써요">${SP_ICON.lock}</span>` : ''}
+    ${i < 9 ? `<kbd>Ctrl+Alt+${i + 1}</kbd>` : ''}</button></li>`).join('');
+  const pre = S.spacePresets || [];
+  $('sppre').hidden = L.length > 1 || !pre.length;
+  $('sppre').innerHTML = '<small>이렇게 시작해 보세요</small>' + pre.map((p, i) => `<button type="button" class="gk-${esc(p.color)}" data-sppre="${i}"><i class="sd"></i><b>${esc(p.name)}</b><small>${p.focus ? '딴짓 사이트를 막아요' : p.sep ? '로그인을 따로 써요' : '탭만 따로 모아요'}</small></button>`).join('');
+  $('spnew').disabled = !S.spaceCanAdd;
+  $('spwin').classList.toggle('on', spWinMode);
+  $('spwin').textContent = spWinMode ? '새 창으로 열기: 켜짐' : '새 창으로 열기';
+}
+function openSpaces() { spWinMode = false; drawSpaces(); SPP.hidden = false; setOverlay(); const b = SPP.querySelector('[data-spgo].on') || SPP.querySelector('[data-spgo]'); if (b) b.focus(); }
+function closeSpaces() { if (SPP.hidden) return; SPP.hidden = true; setOverlay(); }
+$('spsw').addEventListener('click', e => { e.stopPropagation(); if (SPP.hidden) openSpaces(); else closeSpaces(); });
+$('splist').addEventListener('click', e => { const b = e.target.closest('[data-spgo]'); if (!b) return; closeSpaces(); F.send('space-go', { id: b.dataset.spgo, win: spWinMode }); });
+$('sppre').addEventListener('click', e => { const b = e.target.closest('[data-sppre]'); if (!b) return; closeSpaces(); F.send('space-go', { preset: +b.dataset.sppre }); });
+$('spnew').addEventListener('click', () => { closeSpaces(); F.send('space-go', { create: true }); });
+$('spwin').addEventListener('click', () => { spWinMode = !spWinMode; drawSpaces(); });
+$('spset').addEventListener('click', () => { closeSpaces(); F.send('space-go', { manage: true }); });
+SPP.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeSpaces();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { const bs = [...SPP.querySelectorAll('[data-spgo]')], i = bs.indexOf(document.activeElement); const n = bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]; if (n) { n.focus(); e.preventDefault(); } }
+});
+document.addEventListener('mousedown', e => { if (!SPP.hidden && !SPP.contains(e.target) && !$('spsw').contains(e.target)) closeSpaces(); });
+
+/* ---------- 0.6 Aurora: 새 기능 둘러보기 ---------- */
+const TOUR = [
+  { el: null, t: 'Paticle Finder 0.6 Aurora', d: '자주 쓰는 기능은 더 가까이 두고, 덜 쓰는 기능은 한곳에 모았어요. 새로 생긴 것들을 짧게 보여 드릴게요.' },
+  { el: 'spsw', t: '스페이스', d: '탭 줄 맨 왼쪽에서 업무 · 공부 · 개인처럼 탭 묶음을 같은 창에서 바꿔요. 공부 스페이스는 딴짓 사이트를 알아서 막아요. Ctrl+Alt+숫자로도 바꿀 수 있어요.' },
+  { el: 'pageb', t: '페이지 단추 하나로', d: '읽기 모드 · 번역 · 형광펜 · 읽기 목록 · 보내기 · 캡처 · 화면 공유가 주소창의 이 단추 하나에 모였어요.' },
+  { el: 'menu', t: '화면 분할 · 보관함', d: '메뉴 → 화면 분할에서 칸마다 Paticle 홈이나 원하는 주소를 골라 띄워요. 북마크 · 읽기 목록 · 형광펜 · 방문 기록 · 다운로드는 보관함(Ctrl+Shift+O) 한 곳에서 봐요.' },
+  { el: 'menu', t: 'Paticle fDevelop', d: '메뉴에서 Paticle fDevelop을 열면 코드 없이 색, 탭 모양, 단추 배치, 새 탭 홈을 바꿀 수 있어요. 만든 스타일은 .fdev 파일로 다른 사람과 나눠 쓸 수 있어요.' },
+  { el: 'menu', t: '화면 공유 · 화면 참여', d: '예전 \'함께 보기\'예요. 메뉴 → 도구 → 화면 공유로 내 탭을 보여 주고, 받은 코드나 QR 로 휴대폰에서도 paticle.com 에서 바로 화면에 참여할 수 있어요.' },
+];
+let tourI = -1;
+function tourDraw() {
+  const s = TOUR[tourI], el = s.el && $(s.el), ring = $('tourring'), card = $('tour');
+  $('tourstep').textContent = (tourI + 1) + ' / ' + TOUR.length;
+  $('tourt').textContent = s.t; $('tourd').textContent = s.d;
+  $('tourdots').innerHTML = TOUR.map((_, i) => `<i class="${i === tourI ? 'on' : ''}"></i>`).join('');
+  $('tournext').textContent = tourI === TOUR.length - 1 ? '시작하기' : '다음';
+  const r = el && !el.hidden && el.offsetParent !== null ? el.getBoundingClientRect() : null;
+  ring.hidden = !r;
+  if (r) { ring.style.cssText = `left:${r.left - 4}px;top:${r.top - 4}px;width:${r.width + 8}px;height:${r.height + 8}px`; }
+  const W = innerWidth, cw = 340;
+  if (r) { card.style.left = Math.max(12, Math.min(W - cw - 12, r.left + r.width / 2 - cw / 2)) + 'px'; card.style.top = (r.bottom + 14) + 'px'; card.classList.remove('mid'); }
+  else { card.style.left = (W / 2 - cw / 2) + 'px'; card.style.top = '120px'; card.classList.add('mid'); }
+}
+function tourOpen() { tourI = 0; ['spp', 'splp', 'trp'].forEach(id => { $(id).hidden = true; }); $('tour').hidden = false; setOverlay(); tourDraw(); $('tournext').focus(); }
+function tourClose() { if ($('tour').hidden) return; $('tour').hidden = true; $('tourring').hidden = true; setOverlay(); F.send('tour-done'); }
+F.on('tour', () => tourOpen());
+$('tournext').addEventListener('click', () => { if (tourI >= TOUR.length - 1) tourClose(); else { tourI++; tourDraw(); } });
+$('tourskip').addEventListener('click', () => tourClose());
+$('tour').addEventListener('keydown', e => { if (e.key === 'Escape') tourClose(); if (e.key === 'ArrowRight') $('tournext').click(); if (e.key === 'ArrowLeft' && tourI > 0) { tourI--; tourDraw(); } });
+
+/* ---------- 화면 공유: 참가 코드 · 휴대폰 QR ---------- */
+let tgqUrl = '';
+F.on('tg-qr', d => { if (!d) return; tgqUrl = d.url; $('tgqimg').src = d.img; $('tgqcode').textContent = d.code; $('tgqp').hidden = false; setOverlay(); });
+const closeTgq = () => { if ($('tgqp').hidden) return; $('tgqp').hidden = true; setOverlay(); };
+$('tgqx').addEventListener('click', closeTgq);
+$('tgqcopy').addEventListener('click', () => { navigator.clipboard.writeText(tgqUrl).then(() => toast('참여 링크를 복사했어요.'), () => toast('복사하지 못했어요.')); });
+$('tgqp').addEventListener('keydown', e => { if (e.key === 'Escape') closeTgq(); });
+document.addEventListener('mousedown', e => { if (!$('tgqp').hidden && !$('tgqp').contains(e.target)) closeTgq(); });
+
+/* ---------- Paticle fDevelop: 스타일 팩 적용 (색 · 모서리 · 탭 모양 · 글꼴 · 단추 배치) ----------
+   메인에서 검사를 마친 값만 온다. 색은 CSS 변수로, 나머지는 정해진 class 로만 바꾼다 (코드는 받지 않는다). */
+const FD_VARS = { strip: '--bg', bar: '--bar', tab: '--tab', tabOn: '--tab-on', field: '--field', ink: '--ink', dim: '--dim', line: '--line', accent: '--blue' };
+const FD_CLS = ['fdev', 'fd-tab-pill', 'fd-tab-flat', 'fd-tab-line', 'fd-font-rounded', 'fd-font-serif', 'fd-font-mono', 'fd-dense', 'fd-strip-gradient', 'fd-omni-outline', 'fd-omni-line', 'fd-tabw-narrow', 'fd-tabw-wide', 'fd-w-thin', 'fd-w-bold', 'fd-mark-top', 'fd-mark-fill', 'fd-sugg-roomy', 'fd-sugg-compact', 'fd-close-hover', 'fd-close-never'];
+const FD_IDS = ['back', 'fwd', 'reload', 'home', 'notif', 'media', 'side', 'dl', 'menu', 'trb', 'shield', 'pageb', 'star'];
+let FDEV = null;
+let FD_KW = [];
+function fdevUi(p) {
+  FD_KW = (p && p.dev && p.dev.keywords) || [];
+  FDEV = p || null;
+  const B = document.body;
+  Object.values(FD_VARS).concat(['--grad', '--fr']).forEach(v => B.style.removeProperty(v));
+  FD_CLS.forEach(c => B.classList.remove(c));
+  FD_IDS.forEach(id => { const el = $(id); if (el) { el.style.order = ''; el.classList.remove('fdhide'); } });
+  const lk = $('fdlinks'), links = p && p.toolbar.links || [];
+  lk.hidden = !links.length;
+  lk.innerHTML = links.map((l, i) => `<button type="button" class="ib fdlink" data-fl="${i}" title="${esc(l.name)}" aria-label="${esc(l.name)}">${/^data:image\//.test(l.icon || '') ? `<img src="${esc(l.icon)}" alt="">` : `<b>${esc((l.name || '?').charAt(0).toUpperCase())}</b>`}</button>`).join('');
+  if (!p) return;
+  const t = p.theme, c = t.colors || {};
+  for (const [k, v] of Object.entries(FD_VARS)) if (c[k]) B.style.setProperty(v, c[k]);
+  if (c.accent) B.style.setProperty('--grad', `linear-gradient(135deg,${c.accent},${c.accent2 || c.accent})`);
+  B.style.setProperty('--fr', t.radius + 'px');
+  B.classList.add('fdev');
+  if (t.tab !== 'classic') B.classList.add('fd-tab-' + t.tab);
+  if (t.font !== 'system') B.classList.add('fd-font-' + t.font);
+  if (t.density === 'compact') B.classList.add('fd-dense');
+  if (t.strip === 'gradient') B.classList.add('fd-strip-gradient');
+  if (t.omni && t.omni !== 'filled') B.classList.add('fd-omni-' + t.omni);
+  if (t.tabw && t.tabw !== 'normal') B.classList.add('fd-tabw-' + t.tabw);
+  if (t.weight && t.weight !== 'normal') B.classList.add('fd-w-' + t.weight);
+  if (t.mark && t.mark !== 'none') B.classList.add('fd-mark-' + t.mark);
+  if (p.search && p.search.sugg !== 'list') B.classList.add('fd-sugg-' + p.search.sugg);
+  if (t.close && t.close !== 'always') B.classList.add('fd-close-' + t.close);
+  window.dispatchEvent(new Event('resize'));   // 탭 너비가 바뀌면 탭 줄을 다시 그린다
+  const tb = p.toolbar;
+  tb.left.forEach((id, i) => { const el = $(id); if (el) el.style.order = String(1 + i); });
+  tb.omni.forEach((id, i) => { const el = $(id); if (el) el.style.order = String(10 + i); });
+  tb.right.forEach((id, i) => { const el = $(id); if (el) el.style.order = String(30 + i); });
+  tb.hidden.forEach(id => { const el = $(id); if (el && id !== 'menu') el.classList.add('fdhide'); });
+}
+F.on('fdev', p => fdevUi(p));
+
+$('fdlinks').addEventListener('click', e => { const b = e.target.closest('[data-fl]'); if (b) F.send('fdev-link', +b.dataset.fl); });

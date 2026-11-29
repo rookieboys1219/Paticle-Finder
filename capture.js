@@ -151,7 +151,7 @@
     const id = +String(location.hash || '').slice(1);
     const c = id ? await API.call('cap-get', id).catch(() => null) : null;
     if (!c) { $('#none').hidden = false; $('#stage').hidden = true; return; }
-    if (c.title) document.title = '캡처 편집 — ' + c.title;
+    if (c.title) document.title = '캡처 편집: ' + c.title;
     const img = new Image();
     img.onload = () => { base.width = img.naturalWidth; base.height = img.naturalHeight; bctx.drawImage(img, 0, 0); rebuild(); fit(); };
     img.src = c.src;

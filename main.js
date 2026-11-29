@@ -40,7 +40,7 @@ if (process.platform === 'win32' && !process.windowsStore) { try { app.setAppUse
 const DATA_FILE = () => path.join(app.getPath('userData'), 'finder-data.json');
 const ACCENTS = ['paticle', 'blue', 'green', 'pink', 'orange'];
 const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, dlSort: false, dlNotify: true, adKr: true, adCookie: true, newtab: 'finder', sleep: 30, theme: 'system', accent: 'paticle', vtabs: false, vtNarrow: false, gestures: true, drawerDays: 0, darkSites: false, trAuto: false };
-let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {}, bmDel: [], drawer: [], readlist: [], rlDel: [], hl: {}, spaces: [], focus: { until: 0, block: null, mins: 25 }, webPanels: [], apps: [], watch: [], macros: [], sessions: [], site: {}, nt: { bg: 'none', img: '', ts: 0, clock: true, weather: false, city: '', lat: 0, lon: 0, sites: true, pins: [] }, stats: { days: {}, who: {} }, setT: 0, sync: { on: false, last: 0, account: '', err: '' } }, saveT = 0;
+let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {}, bmDel: [], drawer: [], readlist: [], rlDel: [], hl: {}, tour: '', fdev: { active: '', packs: [] }, fdevHist: {}, fdevLocal: { uiCss: '', siteCss: {}, hide: {}, off: false, offSites: [], look: {} }, ntTodo: [], spaces: [], focus: { until: 0, block: null, mins: 25 }, webPanels: [], apps: [], watch: [], macros: [], sessions: [], site: {}, nt: { bg: 'none', img: '', ts: 0, clock: true, weather: false, city: '', lat: 0, lon: 0, sites: true, pins: [] }, stats: { days: {}, who: {} }, setT: 0, sync: { on: false, last: 0, account: '', err: '' } }, saveT = 0;
 function loadDB() {
   try {
     const j = JSON.parse(fs.readFileSync(DATA_FILE(), 'utf8'));
@@ -56,11 +56,16 @@ function loadDB() {
     if (j.nt && typeof j.nt === 'object') DB.nt = { ...DB.nt, ...j.nt, pins: Array.isArray(j.nt.pins) ? j.nt.pins.filter(p => p && typeof p.url === 'string').slice(0, 24) : [] };
     if (Array.isArray(j.readlist)) DB.readlist = j.readlist.filter(x => x && isWeb(x.url)).slice(0, 1000);
     if (Array.isArray(j.rlDel)) DB.rlDel = j.rlDel.slice(-500);
+    if (typeof j.tour === 'string') DB.tour = j.tour.slice(0, 10);
+    if (j.fdev && typeof j.fdev === 'object') { const packs = (Array.isArray(j.fdev.packs) ? j.fdev.packs : []).map(x => fdevClean(x, x && x.id)).filter(Boolean).slice(0, FDEV_MAX); DB.fdev = { packs, active: packs.some(x => x.id === j.fdev.active) ? j.fdev.active : '' }; }
+    if (j.fdevLocal && typeof j.fdevLocal === 'object') DB.fdevLocal = fdevLocalClean(j.fdevLocal);
+    if (Array.isArray(j.ntTodo)) DB.ntTodo = ntTodoClean(j.ntTodo);
+    if (j.fdevHist && typeof j.fdevHist === 'object') { DB.fdevHist = {}; for (const [id, list] of Object.entries(j.fdevHist)) if (/^[0-9a-f]{8}$/.test(id) && Array.isArray(list) && DB.fdev.packs.some(x => x.id === id)) DB.fdevHist[id] = list.slice(0, FDEV_HIST).map(v => v && { ts: +v.ts || 0, pack: fdevClean(v.pack, id) }).filter(v => v && v.pack); }
     if (j.hl && typeof j.hl === 'object') for (const [u, list] of Object.entries(j.hl).slice(0, 3000)) if (Array.isArray(list) && isWeb(u)) DB.hl[u] = list.filter(h => h && typeof h.quote === 'string').slice(0, 200);
     if (Array.isArray(j.watch)) DB.watch = j.watch.filter(w => w && isWeb(w.url)).slice(0, 100);
     if (Array.isArray(j.macros)) DB.macros = j.macros.filter(m => m && isWeb(m.start) && Array.isArray(m.steps)).slice(0, 100);
     if (Array.isArray(j.sessions)) DB.sessions = j.sessions.filter(s => s && Array.isArray(s.tabs)).slice(0, 50);
-    if (Array.isArray(j.spaces)) DB.spaces = j.spaces.filter(x => x && /^[0-9a-f]{8}$/.test(x.id)).slice(0, 8).map(x => ({ id: x.id, name: String(x.name || '스페이스').slice(0, 24), color: String(x.color || 'blue') }));
+    if (Array.isArray(j.spaces)) DB.spaces = j.spaces.filter(x => x && /^[0-9a-f]{8}$/.test(x.id)).slice(0, 8).map(x => ({ id: x.id, name: String(x.name || '스페이스').slice(0, 24), color: String(x.color || 'blue'), sep: x.sep !== false, focus: !!x.focus, start: spaceStartOk(x.start), fdev: typeof x.fdev === 'string' && /^[0-9a-f]{8}$/.test(x.fdev) ? x.fdev : '' }));
     if (j.focus && typeof j.focus === 'object') DB.focus = { until: +j.focus.until || 0, mins: +j.focus.mins || 25, block: Array.isArray(j.focus.block) ? j.focus.block.filter(h => typeof h === 'string' && /^[a-z0-9.-]+$/i.test(h)).slice(0, 200) : null };
     if (Array.isArray(j.webPanels)) DB.webPanels = j.webPanels.filter(x => x && /^[0-9a-f]{8}$/.test(x.id) && isWeb(x.url)).slice(0, 12);
     if (Array.isArray(j.apps)) DB.apps = j.apps.filter(x => x && /^[0-9a-f]{8}$/.test(x.id) && isWeb(x.url)).slice(0, 40);
@@ -102,7 +107,7 @@ function saveDB(now) {
   if (now) go(); else saveT = setTimeout(go, 800);
 }
 const isWeb = u => /^https?:\/\//i.test(u || '');
-const isRestorable = u => isWeb(u) || /^finder:\/\/(settings|history|bookmarks|newtab|tasks|tools)\//i.test(u || '');
+const isRestorable = u => isWeb(u) || /^finder:\/\/(settings|history|bookmarks|library|newtab|tasks|tools)\//i.test(u || '');
 const isBookmarked = u => DB.bookmarks.some(b => b.url === u);
 /* ---------------- 사이트 아이콘 (새 탭의 자주 가는 사이트·북마크용) ----------------
    페이지가 알려 준 아이콘을 받아 64px 그림(data: URL)으로 이 PC에만 저장한다. 새 탭 화면은 바깥 주소를 불러오지 않는다.
@@ -137,13 +142,32 @@ const iconTried = new Set();
 function fetchMissingIcon(origin) {
   const host = iconHost(origin); if (!host || DB.icons[host] || iconTried.has(host)) return;
   iconTried.add(host);
-  saveIcon(host, origin.replace(/\/$/, '') + '/apple-touch-icon.png').then(ok => ok || saveIcon(host, origin.replace(/\/$/, '') + '/favicon.ico')).then(ok => { if (ok) iconsChanged(); });
+  const o = origin.replace(/\/$/, '');
+  saveIcon(host, o + '/apple-touch-icon.png').then(ok => ok || saveIcon(host, o + '/favicon.ico')).then(ok => ok || iconFromPage(host, o)).then(ok => { if (ok) iconsChanged(); });
+}
+/** 기본 주소에 아이콘이 없으면 그 사이트 첫 화면의 <link rel="icon"> 을 읽어 받는다 (네이버 · 구글처럼 아이콘 주소가 따로 있는 곳) */
+async function iconFromPage(host, origin) {
+  try {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
+    const r = await session.fromPartition('persist:finder').fetch(origin + '/', { signal: ac.signal, redirect: 'follow' });
+    clearTimeout(to);
+    if (!r.ok || !/text\/html/i.test(r.headers.get('content-type') || '')) return false;
+    const html = (await r.text()).slice(0, 300000);
+    const links = [...html.matchAll(/<link\b[^>]*>/gi)].map(m => m[0]).filter(t => /rel\s*=\s*["']?[^"'>]*\b(icon|apple-touch-icon)\b/i.test(t));
+    const pick = links.sort((a, b) => (/apple-touch|sizes=["']?(1[2-9]\d|[2-9]\d\d)/i.test(b) ? 1 : 0) - (/apple-touch|sizes=["']?(1[2-9]\d|[2-9]\d\d)/i.test(a) ? 1 : 0));
+    for (const t of pick.slice(0, 4)) {
+      const m = /href\s*=\s*["']([^"']+)["']/i.exec(t); if (!m) continue;
+      let u; try { u = new URL(m[1].replace(/&amp;/g, '&'), r.url || origin + '/').href; } catch (e) { continue; }
+      if (await saveIcon(host, u)) return true;
+    }
+  } catch (e) {}
+  return false;
 }
 /** 열려 있는 새 탭 화면에 아이콘이 새로 생겼다고 알려 다시 그리게 한다 (조금 모아서 한 번) */
 let iconsT = 0;
 function iconsChanged() {
   clearTimeout(iconsT);
-  iconsT = setTimeout(() => { for (const W of wins.values()) sendTabs(W); for (const w of webContents.getAllWebContents()) { try { if (!w.isDestroyed() && /^finder:\/\/newtab\//i.test(w.getURL())) w.send('fi-ev:icons'); } catch (e) {} } }, 400);
+  iconsT = setTimeout(() => { for (const W of wins.values()) { sendTabs(W); const f = !W.incognito && fdevFor(W); if (f && (f.toolbar.links || []).length) send(W, 'fdev', fdevResolve(f)); } for (const w of webContents.getAllWebContents()) { try { if (!w.isDestroyed() && /^finder:\/\/newtab\//i.test(w.getURL())) w.send('fi-ev:icons'); } catch (e) {} } }, 400);
 }
 function addHistory(url, title) {
   if (!isWeb(url)) return;
@@ -171,6 +195,10 @@ function sessionSnapshot() {
     active: Math.max(0, W.order.indexOf(W.active)),
     tabs: W.order.map(id => { const t = W.tabs.get(id); return { url: t.lazy || t.url, title: t.title || '', pinned: !!t.pinned, g: t.group || 0 }; }),
     groups: [...W.groups.values()].map(g => ({ id: g.id, name: g.name, color: g.color, collapsed: !!g.collapsed })),
+    others: Object.entries(W.buckets || {}).filter(([k, b]) => b && b.order.length && (k === '' || spaceOf(k))).map(([k, b]) => ({ space: k, active: Math.max(0, b.order.indexOf(b.active)),
+      tabs: b.order.map(id => W.tabs.get(id)).filter(t => t && isRestorable(t.lazy || t.url)).map(t => ({ url: t.lazy || t.url, title: t.title || '', pinned: !!t.pinned, g: t.group || 0 })),
+      groups: [...b.groups.values()].map(g => ({ id: g.id, name: g.name, color: g.color, collapsed: !!g.collapsed })) }))
+      .concat(Object.entries(W.pend || {}).filter(([k]) => k === '' || spaceOf(k)).map(([k, P]) => ({ space: k, ...P }))).filter(o => o.tabs.length).slice(0, 9),
   })).map(w => { const ok = w.tabs.map(x => isRestorable(x.url)); const act = w.tabs[w.active]; w.tabs = w.tabs.filter((x, i) => ok[i]); w.active = Math.max(0, w.tabs.indexOf(act)); return w; }).filter(w => w.tabs.length) };
 }
 function saveSession(now) {
@@ -534,11 +562,16 @@ function sideMenu(W, pos) {
 }
 
 /* ---------------- Finder 안쪽 화면: finder://settings · history · bookmarks ---------------- */
-const INTERNAL = { together: 'together.html', capture: 'capture.html', settings: 'settings.html', history: 'history.html', bookmarks: 'bookmarks.html', newtab: 'newtab.html', tasks: 'tasks.html', tools: 'tools.html' };
-const INTERNAL_ASSETS = { '/together.js': 'together.js', '/capture.js': 'capture.js', '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
-const INTERNAL_TITLE = { together: '함께 보기', capture: '캡처 편집', settings: '설정', history: '방문 기록', bookmarks: '북마크', newtab: '새 탭', tasks: '작업 관리자', tools: '도구함' };
+const INTERNAL = { together: 'together.html', capture: 'capture.html', settings: 'settings.html', history: 'library.html', bookmarks: 'library.html', library: 'library.html', fdevelop: 'fdevelop.html', newtab: 'newtab.html', tasks: 'tasks.html', tools: 'tools.html' };
+const INTERNAL_ASSETS = { '/fdevelop.js': 'fdevelop.js', '/fdevelop.css': 'fdevelop.css', '/fdevelop-logo.png': 'fdevelop-logo.png', '/fdevelop-icon.png': 'fdevelop-icon.png', '/together.js': 'together.js', '/capture.js': 'capture.js', '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
+const INTERNAL_TITLE = { together: '화면 참여', capture: '캡처 편집', settings: '설정', history: '보관함', bookmarks: '보관함', library: '보관함', newtab: '새 탭', tasks: '작업 관리자', tools: '도구함' };
 function serveInternal(req) {
   let u; try { u = new URL(req.url); } catch (e) { return new Response('', { status: 400 }); }
+  if ((u.hostname === 'newtab' || u.hostname === 'fdevelop') && /^\/fdbg\/[0-9a-f]{16}\.(png|jpg|webp)$/.test(u.pathname)) {   // fDevelop 홈 배경 사진
+    const f = path.join(FDEV_BG_DIR(), path.basename(u.pathname));
+    if (!fs.existsSync(f)) return new Response('', { status: 404 });
+    return net.fetch(pathToFileURL(f).toString());
+  }
   if (u.hostname === 'newtab' && u.pathname === '/bg') {   // 새 탭 배경 사진 (사용자가 고른 그림을 Finder 폴더에 복사해 둔 것)
     const f = DB.nt.img && path.join(app.getPath('userData'), path.basename(DB.nt.img));
     if (!f || !fs.existsSync(f)) return new Response('', { status: 404 });
@@ -548,12 +581,12 @@ function serveInternal(req) {
   if (!file) return new Response('없는 화면이에요.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   return net.fetch(pathToFileURL(path.join(__dirname, file)).toString());
 }
-function openInternal(W, name) {
-  const url = 'finder://' + name + '/';
-  for (const id of W.order) { const t = W.tabs.get(id); if ((t.lazy || t.url || '').startsWith(url)) { activateTab(W, id); return; } }
+function openInternal(W, name, hash) {
+  const url = 'finder://' + name + '/', full = url + (hash && /^[a-z0-9-]+$/.test(hash) ? '#' + hash : '');
+  for (const id of W.order) { const t = W.tabs.get(id); if ((t.lazy || t.url || '').startsWith(url)) { activateTab(W, id); if (full !== url && !t.lazy) t.view.webContents.executeJavaScript('location.hash=' + JSON.stringify(hash), true).catch(() => {}); return; } }
   const cur = W.tabs.get(W.active);
   const blank = cur && !cur.lazy && (cur.url === PATICLE_HOME || cur.url === homeUrl()) && !cur.view.webContents.navigationHistory.canGoBack();
-  if (blank) loadUrl(cur, url); else newTab(W, url, true);
+  if (blank) loadUrl(cur, full); else newTab(W, full, true);
 }
 // 기본 브라우저: 설치할 때 윈도우에 'Paticle Finder' 를 브라우저로 등록해 두고(installer.nsh), 고르는 건 윈도우 설정에서 사용자가 한다
 function defaultBrowserState() {
@@ -573,7 +606,7 @@ function openDefaultAppsSettings() {
 // 안쪽 화면에서 오는 요청만 받는다 (보낸 곳이 finder:// 의 맨 바깥 화면인지 확인)
 function intFrom(e) {
   const f = e.senderFrame;
-  if (!f || f.parent || !/^finder:\/\/(settings|history|bookmarks|newtab|tasks|tools|capture)\//i.test(f.url || '')) return null;
+  if (!f || f.parent || !/^finder:\/\/(settings|history|bookmarks|library|newtab|tasks|tools|capture|fdevelop)\//i.test(f.url || '')) return null;
   const T = tabByWc(e.sender); return T || { W: [...wins.values()][0], t: null };
 }
 function intHandle(ch, fn) { ipcMain.handle('fi:' + ch, async (e, ...a) => { const T = intFrom(e); if (!T) throw new Error('denied'); return fn(T, ...a); }); }
@@ -676,7 +709,7 @@ intHandle('newtab', () => {
 });
 /* 새 탭 꾸미기: 배경(색·사진), 시계, 날씨, 내 바로가기. 날씨는 고른 도시 이름·좌표만 Open-Meteo 에 보내 받아 온다 (켰을 때만) */
 const NT_BG = ['none', 'aurora', 'sunset', 'ocean', 'forest', 'night', 'paper'];
-intHandle('nt-state', () => ({ ...DB.nt, pins: DB.nt.pins.map(p => ({ ...p, icon: (DB.icons[iconHost(p.url)] || {}).d || '' })), drawer: DB.drawer.slice(0, 12) }));
+intHandle('nt-state', () => { DB.nt.pins.forEach(p => { if (!(DB.icons[iconHost(p.url)] || {}).d) { try { fetchMissingIcon(new URL(p.url).origin); } catch (e) {} } }); return ({ ...DB.nt, pins: DB.nt.pins.map(p => ({ ...p, icon: (DB.icons[iconHost(p.url)] || {}).d || '' })), drawer: DB.drawer.slice(0, 12) }); });
 intHandle('nt-set', (T, patch) => {
   patch = patch || {};
   if ('bg' in patch && NT_BG.concat('img').includes(patch.bg)) DB.nt.bg = patch.bg === 'img' && !DB.nt.img ? 'none' : patch.bg;
@@ -767,7 +800,7 @@ function toUrl(input) {
   const t = String(input || '').trim();
   if (!t) return homeUrl();
   if (/^(https?|file|about|view-source):/i.test(t)) return t;
-  if (/^finder:\/\/(settings|history|bookmarks|newtab|tasks|tools)\/?$/i.test(t)) return t.toLowerCase().replace(/\/?$/, '/');
+  if (/^finder:\/\/(settings|history|bookmarks|library|newtab|tasks|tools)\/?$/i.test(t)) return t.toLowerCase().replace(/\/?$/, '/');
   { const m = /^finder:\/\/together\/?(#[A-Za-z0-9]{0,6})?$/i.exec(t); if (m) return 'finder://together/' + (m[1] || '').toUpperCase(); }
   if (/^localhost(:\d+)?(\/|$)/i.test(t)) return 'http://' + t;
   if (/^(\d{1,3}\.){3}\d{1,3}(:\d+)?([/?#].*)?$/.test(t)) return 'http://' + t;
@@ -779,16 +812,19 @@ function toUrl(input) {
 /* ---------------- 테마: 밝게 · 어둡게 · Windows 따라가기, 강조색 ----------------
    Finder 겉 화면과 안쪽 화면(설정·새 탭 등)은 nativeTheme 을 따라 색이 바뀐다. 시크릿 창은 늘 어둡다. */
 const darkNow = () => { try { return nativeTheme.shouldUseDarkColors; } catch (e) { return false; } };
-function overlayFor(incognito) {
-  const dark = incognito || darkNow();
+function overlayFor(incognito, W) {
+  const dark = incognito || darkNow(), f = !incognito && fdevResolve(W ? fdevFor(W) : fdevLive());
+  const c = f && f.theme.colors;
+  if (c && c.strip) return { color: c.strip, symbolColor: c.ink || (fdevLum(c.strip) < 0.45 ? '#e8eaed' : '#3c4043'), height: 40 };
   return { color: incognito ? '#202124' : dark ? '#1f2023' : '#f1f3f8', symbolColor: dark ? '#e8eaed' : '#3c4043', height: 40 };
 }
 const themeInfo = () => ({ theme: DB.settings.theme, accent: DB.settings.accent, dark: darkNow() });
 function applyTheme() {
-  try { const want = DB.settings.theme || 'system'; if (nativeTheme.themeSource !== want) nativeTheme.themeSource = want; } catch (e) {}
+  try { const fm = fdevLive() && fdevLive().theme.mode; const want = fm && fm !== 'auto' ? fm : (DB.settings.theme || 'system'); if (nativeTheme.themeSource !== want) nativeTheme.themeSource = want; } catch (e) {}
   for (const W of wins.values()) {
-    try { if (!W.win.isDestroyed()) { W.win.setTitleBarOverlay(overlayFor(W.incognito)); if (!W.incognito) W.win.setBackgroundColor(darkNow() ? '#1f2023' : '#ffffff'); } } catch (e) {}
+    try { if (!W.win.isDestroyed()) { W.win.setTitleBarOverlay(overlayFor(W.incognito, W)); if (!W.incognito) W.win.setBackgroundColor(darkNow() ? '#1f2023' : '#ffffff'); } } catch (e) {}
     send(W, 'theme', themeInfo());
+    send(W, 'fdev', W.incognito ? null : fdevResolve(fdevFor(W)));
   }
   for (const w of webContents.getAllWebContents()) { try { if (!w.isDestroyed() && /^finder:/i.test(w.getURL())) w.send('fi-ev:theme', themeInfo()); } catch (e) {} }
 }
@@ -813,6 +849,399 @@ function vtLayout(W, b, h) {
   return w + 1;
 }
 function vtApplyAll() { for (const W of wins.values()) { W.layout(); sendTabs(W); } }
+/* ================= Paticle fDevelop (0.6 Aurora) =================
+   코드 없이 브라우저를 꾸미는 '스타일 팩'. 스타일 팩에는 코드(JS · CSS 원문)가 들어가지 않고, 정해진 칸의 값만 담는다.
+   - theme:   색 · 모서리 · 탭 모양 · 글꼴 · 밝게/어둡게
+   - toolbar: 단추 순서 · 숨기기
+   - home:    새 탭 화면 배경 · 위젯 (fDevelop 3단계)
+   받은 스타일 팩은 fdevClean 으로 칸마다 검사해서, 모르는 칸 · 틀린 값은 버린다. 그래서 남이 만든 팩을 적용해도 코드가 실행되지 않는다. */
+const FDEV_MAX = 30;
+const FDEV_COLOR_KEYS = ['strip', 'bar', 'tab', 'tabOn', 'field', 'ink', 'dim', 'line', 'accent', 'accent2'];
+const FDEV_LEFT = ['back', 'fwd', 'reload', 'home'];
+const FDEV_RIGHT = ['notif', 'media', 'side', 'dl', 'menu'];
+const FDEV_OMNI = ['trb', 'shield', 'pageb', 'star'];
+const FDEV_NOHIDE = new Set(['menu']);
+const FDEV_SB = ['pill', 'rounded', 'square', 'line', 'glass', 'outline', 'soft', 'gradient', 'neon', 'paper', 'minimal'];   // 검색창 디자인
+const FDEV_STK = ['star', 'heart', 'sparkle', 'flower', 'cloud', 'sun', 'moon', 'note', 'leaf', 'bolt', 'bubble', 'crown'];   // 모양 스티커   // 메뉴는 숨길 수 없다 (설정 · fDevelop 으로 돌아갈 길)
+const FDEV_WIDGETS = ['search', 'clock', 'weather', 'sites', 'readlist', 'note', 'greeting', 'logo', 'bookmarks', 'drawer', 'image', 'calendar', 'dday', 'todo'];
+const fdevHex = v => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null);
+const fdevEnum = (v, list, d) => (list.includes(v) ? v : d);
+const fdevNum = (v, a, b, d) => (Number.isFinite(+v) ? Math.max(a, Math.min(b, Math.round(+v))) : d);
+const fdevStr = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
+function fdevLum(hex) { const h = fdevHex(hex); if (!h) return 1; const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; }
+function fdevOrder(list, allowed) { const out = []; for (const x of Array.isArray(list) ? list : []) if (allowed.includes(x) && !out.includes(x)) out.push(x); for (const x of allowed) if (!out.includes(x)) out.push(x); return out; }
+function fdevClean(x, keepId) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  try { if (JSON.stringify(x).length > 400000) return null; } catch (e) { return null; }
+  const t = x.theme && typeof x.theme === 'object' ? x.theme : {}, c = t.colors && typeof t.colors === 'object' ? t.colors : {};
+  const colors = {}; for (const k of FDEV_COLOR_KEYS) { const v = fdevHex(c[k]); if (v) colors[k] = v; }
+  const dc = t.dark && typeof t.dark === 'object' && t.dark.colors && typeof t.dark.colors === 'object' ? t.dark.colors : {};
+  const darkColors = {}; for (const k of FDEV_COLOR_KEYS) { const v = fdevHex(dc[k]); if (v) darkColors[k] = v; }
+  const links = (Array.isArray((x.toolbar || {}).links) ? x.toolbar.links : []).slice(0, 8).map(l => l && typeof l.url === 'string' && isWeb(l.url) && l.url.length <= 500 ? { name: fdevStr(l.name, 20) || hostOf(l.url), url: l.url } : null).filter(Boolean);
+  const tb = x.toolbar && typeof x.toolbar === 'object' ? x.toolbar : {};
+  const hidden = (Array.isArray(tb.hidden) ? tb.hidden : []).filter(k => (FDEV_LEFT.includes(k) || FDEV_RIGHT.includes(k) || FDEV_OMNI.includes(k)) && !FDEV_NOHIDE.has(k));
+  const h = x.home && typeof x.home === 'object' ? x.home : {}, bg = h.bg && typeof h.bg === 'object' ? h.bg : {};
+  const widgets = (Array.isArray(h.widgets) ? h.widgets : []).slice(0, 24).map(w => w && typeof w === 'object' && FDEV_WIDGETS.includes(w.type) ? {
+    type: w.type, x: fdevNum(w.x, 0, 11, 0), y: fdevNum(w.y, 0, 40, 0), w: fdevNum(w.w, 1, 12, 4), h: fdevNum(w.h, 1, 12, 2),
+    style: fdevEnum(w.style, ['card', 'glass', 'plain'], 'card'), text: fdevStr(w.text, 300), size: fdevEnum(w.size, ['s', 'm', 'l'], 'l'), align: fdevEnum(w.align, ['left', 'center'], 'center'),
+    img: typeof w.img === 'string' && /^[0-9a-f]{16}\.(png|jpg|webp)$/.test(w.img) ? w.img : '', url: typeof w.url === 'string' && isWeb(w.url) && w.url.length <= 500 ? w.url : '', fit: fdevEnum(w.fit, ['cover', 'contain'], 'cover'), date: typeof w.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w.date) ? w.date : '',
+  } : null).filter(Boolean);
+  const id = typeof keepId === 'string' && /^[0-9a-f]{8}$/.test(keepId) ? keepId : (typeof x.id === 'string' && /^[0-9a-f]{8}$/.test(x.id) ? x.id : require('crypto').randomBytes(4).toString('hex'));
+  return {
+    fdev: 1, id, name: fdevStr(x.name, 40) || '내 스타일', author: fdevStr(x.author, 40), ts: Number.isFinite(+x.ts) ? +x.ts : Date.now(),
+    theme: {
+      mode: fdevEnum(t.mode, ['auto', 'light', 'dark'], 'auto'), colors, darkOn: !!t.darkOn, dark: { colors: darkColors },
+      radius: fdevNum(t.radius, 0, 18, 10), tab: fdevEnum(t.tab, ['classic', 'pill', 'flat', 'line'], 'classic'),
+      font: fdevEnum(t.font, ['system', 'rounded', 'serif', 'mono'], 'system'), density: fdevEnum(t.density, ['normal', 'compact'], 'normal'),
+      strip: fdevEnum(t.strip, ['plain', 'gradient'], 'plain'),
+      omni: fdevEnum(t.omni, ['filled', 'outline', 'line'], 'filled'), tabw: fdevEnum(t.tabw, ['narrow', 'normal', 'wide'], 'normal'),
+      weight: fdevEnum(t.weight, ['thin', 'normal', 'bold'], 'normal'), mark: fdevEnum(t.mark, ['none', 'top', 'fill'], 'none'), close: fdevEnum(t.close, ['always', 'hover', 'never'], 'always'),
+    },
+    toolbar: { left: fdevOrder(tb.left, FDEV_LEFT), right: fdevOrder(tb.right, FDEV_RIGHT), omni: fdevOrder(tb.omni, FDEV_OMNI), hidden: [...new Set(hidden)], links },
+    home: {
+      bg: { type: fdevEnum(bg.type, ['none', 'color', 'gradient', 'image'], 'none'), c1: fdevHex(bg.c1) || '#eef0ff', c2: fdevHex(bg.c2) || '#fde7f3', img: typeof bg.img === 'string' && /^[0-9a-f]{16}\.(png|jpg|webp)$/.test(bg.img) ? bg.img : '', dim: fdevNum(bg.dim, 0, 80, 0), tone: fdevEnum(bg.tone, ['dark', 'light'], 'dark') },
+      widgets, layout: h.layout === 'free' ? 'free' : 'stack',
+      stickers: (Array.isArray(h.stickers) ? h.stickers : []).slice(0, 30).map(k => {
+        if (!k || typeof k !== 'object') return null;
+        const kind = fdevEnum(k.k, ['shape', 'text', 'image'], ''); if (!kind) return null;
+        const o = { k: kind, x: fdevNum(k.x, 0, 100, 50), y: fdevNum(k.y, 0, 100, 50), z: fdevNum(k.z, 16, 480, 96), r: fdevNum(k.r, -180, 180, 0), o: fdevNum(k.o, 20, 100, 100), c: fdevHex(k.c) || '#f59e0b' };
+        if (kind === 'shape') { o.s = fdevEnum(k.s, FDEV_STK, 'star'); }
+        if (kind === 'text') { o.t = fdevStr(k.t, 30); if (!o.t) return null; o.f = fdevEnum(k.f, ['round', 'bold', 'hand'], 'round'); }
+        if (kind === 'image') { o.img = typeof k.img === 'string' && /^[0-9a-f]{16}\.(png|jpg|webp)$/.test(k.img) ? k.img : ''; if (!o.img) return null; }
+        return o;
+      }).filter(Boolean),
+      searchbox: (() => { const b = h.searchbox && typeof h.searchbox === 'object' ? h.searchbox : {}; return {
+        shape: fdevEnum(b.shape, FDEV_SB, 'pill'), size: fdevEnum(b.size, ['s', 'm', 'l'], 'm'), shadow: b.shadow !== false,
+        icon: b.icon !== false, ph: fdevStr(b.ph, 40) }; })(),
+      look: (() => { const k = h.look && typeof h.look === 'object' ? h.look : {}; return {
+        width: fdevEnum(k.width, ['narrow', 'normal', 'wide'], 'normal'), gap: fdevEnum(k.gap, ['s', 'm', 'l'], 'm'), radius: fdevNum(k.radius, 0, 24, 12),
+        opacity: fdevNum(k.opacity, 40, 100, 100), pos: fdevEnum(k.pos, ['top', 'center'], 'top'), clock: fdevEnum(k.clock, ['thin', 'bold', 'mono'], 'thin'),
+        font: fdevEnum(k.font, ['system', 'rounded', 'serif'], 'system') }; })(),
+    },
+    dev: { keywords: (Array.isArray((x.dev || {}).keywords) ? x.dev.keywords : []).slice(0, 30).map(k => k && typeof k.url === 'string' && isWeb(k.url) && k.url.includes('%s') && k.url.length <= 500 && /^[\p{L}\p{N}!@#.]{1,12}$/u.test(String(k.k || '')) ? { k: String(k.k).toLowerCase(), name: fdevStr(k.name, 20) || String(k.k), url: k.url } : null).filter(Boolean) },
+    search: (() => { const q = x.search && typeof x.search === 'object' ? x.search : {}; return {
+      layout: fdevEnum(q.layout, ['list', 'card', 'compact'], 'list'), size: fdevEnum(q.size, ['s', 'm', 'l'], 'm'), title: fdevEnum(q.title, ['classic', 'accent'], 'classic'),
+      width: fdevEnum(q.width, ['normal', 'wide', 'center'], 'normal'), fav: q.fav !== false, bg: !!q.bg, sugg: fdevEnum(q.sugg, ['list', 'roomy', 'compact'], 'list') }; })(),
+  };
+}
+let FDEV_PREVIEW = null;   // fDevelop 창에서 고치는 동안 잠깐 보여 주는 팩 (저장하지 않음)
+const FDEV_HIST = 15;
+const FDEV_LIGHT = { strip: '#f1f3f8', bar: '#ffffff', tab: '#e4e7f0', tabOn: '#ffffff', field: '#f1f3f4', ink: '#202124', dim: '#5f6368', line: '#dadce0', accent: '#2f6bff', accent2: '#22a6f2' };
+const FDEV_DARK = { strip: '#1f2023', bar: '#2b2c30', tab: '#26272b', tabOn: '#2b2c30', field: '#1f2023', ink: '#e8eaed', dim: '#9aa0a6', line: '#3c3e43', accent: '#7c8cff', accent2: '#c084fc' };
+const fdevActive = () => DB.fdev.packs.find(x => x.id === DB.fdev.active) || null;
+const fdevLive = () => FDEV_PREVIEW || fdevActive();
+/** 이 창에 쓸 스타일: 미리보기 > 스페이스에 정한 스타일 > 모든 창 기본 스타일 */
+function fdevFor(W) {
+  if (!W || W.incognito) return null;
+  if (FDEV_PREVIEW) return FDEV_PREVIEW;
+  const sp = spaceOf(W.space), own = sp && sp.fdev && DB.fdev.packs.find(x => x.id === sp.fdev);
+  return own || fdevActive();
+}
+/** 밝기에 맞는 색을 골라 채워 보낸다 (밝을 때 · 어두울 때 색을 따로 정한 스타일) */
+function fdevResolve(p) {
+  if (!p) return null;
+  const r = JSON.parse(JSON.stringify(p)), t = r.theme, dk = t.mode === 'dark' || (t.mode === 'auto' && darkNow());
+  if (t.darkOn && dk) t.colors = { ...FDEV_DARK, ...t.dark.colors };
+  else if (t.mode === 'light') t.colors = { ...FDEV_LIGHT, ...t.colors };
+  else if (t.mode === 'dark') t.colors = { ...FDEV_DARK, ...t.colors };
+  r.toolbar.links = (r.toolbar.links || []).map(l => { const ic = (DB.icons[iconHost(l.url)] || {}).d || ''; if (!ic) { try { fetchMissingIcon(new URL(l.url).origin); } catch (e) {} } return { ...l, icon: ic }; });
+  return r;
+}
+function fdevApply() {
+  applyTheme();
+  for (const W of wins.values()) for (const t of W.tabs.values()) { try { if (!t.lazy && /^https:\/\/paticle\.com\//i.test(t.view.webContents.getURL())) t.view.webContents.send('fs:fdev-search', fdevSearchFor(W)); } catch (e) {} }
+  for (const w of webContents.getAllWebContents()) { try { if (!w.isDestroyed() && /^finder:\/\/newtab/i.test(w.getURL())) { const T = tabByWc(w), p = fdevFor(T ? T.W : null) || (T ? null : fdevLive()); w.send('fi-ev:fdev-home', p ? p.home : null); } } catch (e) {} }
+}
+function fdevSave(x) {
+  const p = fdevClean(x, x && x.id); if (!p) return null;
+  p.ts = Date.now();
+  const i = DB.fdev.packs.findIndex(y => y.id === p.id);
+  if (i >= 0) {
+    const old = DB.fdev.packs[i], same = JSON.stringify({ ...old, ts: 0 }) === JSON.stringify({ ...p, ts: 0 });
+    if (!same) { const h = DB.fdevHist[p.id] || []; h.unshift({ ts: old.ts, pack: old }); DB.fdevHist[p.id] = h.slice(0, FDEV_HIST); }
+    DB.fdev.packs[i] = p;
+  } else { if (DB.fdev.packs.length >= FDEV_MAX) return null; DB.fdev.packs.unshift(p); }
+  saveDB(); fdevApply();
+  return p;
+}
+function fdevActivate(id) { DB.fdev.active = DB.fdev.packs.some(x => x.id === id) ? id : ''; FDEV_PREVIEW = null; saveDB(); fdevApply(); return DB.fdev.active; }
+function fdevDelete(id) { DB.fdev.packs = DB.fdev.packs.filter(x => x.id !== id); if (DB.fdev.active === id) DB.fdev.active = ''; delete DB.fdevHist[id]; for (const sp of DB.spaces) if (sp.fdev === id) sp.fdev = ''; saveDB(); fdevApply(); return true; }
+function fdevPreview(x) { FDEV_PREVIEW = x ? fdevClean(x, x.id) : null; fdevApply(); return !!FDEV_PREVIEW; }
+
+intHandle('fdev-open', () => { fdevOpen(); return true; });
+intHandle('fdev-home', T => { const p = T && T.t ? fdevFor(T.W) : fdevLive(); return p ? JSON.parse(JSON.stringify(p.home)) : null; });
+/* 홈 배경 사진: 고른 사진을 Finder 폴더(fdev-bg)에 복사해 두고 이름(해시)만 스타일에 적는다 */
+const FDEV_BG_DIR = () => path.join(app.getPath('userData'), 'fdev-bg');
+intHandle('fdev-bg-pick', async T => {
+  const W = T.W || [...wins.values()][0];
+  const r = await dialog.showOpenDialog(FDEV_WIN && !FDEV_WIN.isDestroyed() ? FDEV_WIN : W.win, { title: '홈 배경 사진 고르기', properties: ['openFile'], filters: [{ name: '사진', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const f = r.filePaths[0], ext = path.extname(f).toLowerCase().replace('.', '').replace('jpeg', 'jpg');
+  if (!['png', 'jpg', 'webp'].includes(ext)) return { err: 'PNG, JPG, WEBP 사진만 쓸 수 있어요.' };
+  if (fs.statSync(f).size > 12 * 1024 * 1024) return { err: '12MB 보다 작은 사진을 골라 주세요.' };
+  const buf = fs.readFileSync(f), name = require('crypto').createHash('sha256').update(buf).digest('hex').slice(0, 16) + '.' + ext;
+  fs.mkdirSync(FDEV_BG_DIR(), { recursive: true }); fs.writeFileSync(path.join(FDEV_BG_DIR(), name), buf);
+  return { name };
+});
+intHandle('fdev-state', () => ({ packs: DB.fdev.packs.map(x => JSON.parse(JSON.stringify(x))), active: DB.fdev.active, preview: !!FDEV_PREVIEW, max: FDEV_MAX, dark: darkNow(),
+  spaces: DB.spaces.map(x => ({ id: x.id, name: x.name, color: x.color, pack: x.fdev || '' })), hist: Object.fromEntries(Object.entries(DB.fdevHist).map(([k, v]) => [k, v.length])),
+  parts: { left: FDEV_LEFT, right: FDEV_RIGHT, omni: FDEV_OMNI, widgets: FDEV_WIDGETS, colors: FDEV_COLOR_KEYS, nohide: [...FDEV_NOHIDE] } }));
+intHandle('fdev-save', (T, x) => fdevSave(x));
+intHandle('fdev-check', (T, x) => fdevClean(x, x && x.id));
+intHandle('fdev-hist', (T, id) => (DB.fdevHist[String(id)] || []).map(v => JSON.parse(JSON.stringify(v))));
+intHandle('fdev-space', (T, spaceId, packId) => {   // 스페이스마다 스타일 정하기 ('' = 모든 창 기본을 따라감)
+  const sp = spaceOf(String(spaceId || '')); if (!sp) return false;
+  sp.fdev = DB.fdev.packs.some(x => x.id === packId) ? packId : '';
+  saveDB(); fdevApply(); return true;
+});   // JSON 붙여넣기: 저장하지 않고 검사만
+intHandle('fdev-activate', (T, id) => fdevActivate(String(id || '')));
+intHandle('fdev-del', (T, id) => fdevDelete(String(id || '')));
+intHandle('fdev-preview', (T, x) => fdevPreview(x || null));
+intHandle('fdev-export', async (T, id) => {
+  const p = DB.fdev.packs.find(x => x.id === id); if (!p) return false;
+  const W = T.W || [...wins.values()][0];
+  const r = await dialog.showSaveDialog(W.win, { title: '스타일 팩 내보내기', defaultPath: path.join(app.getPath('documents'), (p.name.replace(/[\\/:*?"<>|]/g, '') || 'style') + '.fdev'), filters: [{ name: 'Paticle fDevelop 스타일', extensions: ['fdev'] }] });
+  if (r.canceled || !r.filePath) return false;
+  const out = { ...p }; delete out.id; out.home = { ...p.home, bg: { ...p.home.bg, img: '' } };   // 배경 사진은 이 컴퓨터에만 있어서 빼고 내보낸다
+  fs.writeFileSync(r.filePath, JSON.stringify(out, null, 2)); return true;
+});
+intHandle('fdev-import', async T => {
+  const W = T.W || [...wins.values()][0];
+  const r = await dialog.showOpenDialog(W.win, { title: '스타일 팩 불러오기', properties: ['openFile'], filters: [{ name: 'Paticle fDevelop 스타일', extensions: ['fdev', 'json'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  try { if (fs.statSync(r.filePaths[0]).size > 400000) return { err: '파일이 너무 커요.' }; const x = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')); delete x.id; const p = fdevSave(x); return p || { err: '스타일 팩을 읽지 못했어요.' }; }
+  catch (e) { return { err: 'Paticle fDevelop 스타일 파일이 아니에요.' }; }
+});
+
+/* fDevelop 창: Finder 와 따로 뜨는 창 하나 (이미 열려 있으면 앞으로 가져온다) */
+let FDEV_WIN = null;
+function fdevOpen() {
+  if (FDEV_WIN && !FDEV_WIN.isDestroyed()) { if (FDEV_WIN.isMinimized()) FDEV_WIN.restore(); FDEV_WIN.focus(); return FDEV_WIN; }
+  setupSession(session.fromPartition(PARTITION), PARTITION);
+  const w = new BrowserWindow({ width: 1320, height: 820, minWidth: 900, minHeight: 560, title: 'Paticle fDevelop', icon: path.join(__dirname, 'fdevelop-icon.png'), autoHideMenuBar: true, show: false,
+    backgroundColor: darkNow() ? '#17181c' : '#f6f7fb',
+    webPreferences: { partition: PARTITION, preload: path.join(__dirname, 'internal-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, spellcheck: false } });
+  w.setMenu(null);
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.once('ready-to-show', () => w.show());
+  w.on('closed', () => { FDEV_WIN = null; if (FDEV_PREVIEW) fdevPreview(null); if (FDEV_LPREV.ui != null || FDEV_LPREV.site) { const h = (FDEV_LPREV.site || {}).host || ''; FDEV_LPREV = { ui: null, site: null }; fdevLocalApply(h); } });
+  w.loadURL('finder://fdevelop/');
+  FDEV_WIN = w; return w;
+}
+
+/* ---- fDevelop 개발자 기능: 이 컴퓨터에만 저장 (스타일 팩 · .fdev 내보내기에 들어가지 않는다) ----
+   · Finder 겉모습 CSS: 겉 화면(ui)에 넣는 내 CSS
+   · 사이트 CSS: 사이트(호스트)마다 넣는 내 CSS
+   · 숨긴 요소: 페이지에서 마우스로 고른 부분을 사이트마다 숨긴다 (선택자만 저장) */
+function fdevLocalClean(x) {
+  const L = { uiCss: typeof x.uiCss === 'string' ? x.uiCss.slice(0, 50000) : '', siteCss: {}, hide: {}, off: x.off === true, offSites: [] };
+  for (const [h, c] of Object.entries(x.siteCss || {}).slice(0, 200)) if (/^[a-z0-9.-]+$/i.test(h) && typeof c === 'string') L.siteCss[h.toLowerCase()] = c.slice(0, 50000);
+  for (const [h, l] of Object.entries(x.hide || {}).slice(0, 500)) if (/^[a-z0-9.-]+$/i.test(h) && Array.isArray(l)) { const v = l.map(fdevSel).filter(Boolean).slice(0, 100); if (v.length) L.hide[h.toLowerCase()] = v; }
+  L.offSites = (Array.isArray(x.offSites) ? x.offSites : []).filter(h => typeof h === 'string' && /^[a-z0-9.-]+$/i.test(h)).slice(0, 500);
+  L.look = {}; for (const [h, v] of Object.entries(x.look || {}).slice(0, 300)) { const c = fdevLookClean(v); if (/^[a-z0-9.-]+$/i.test(h) && c) L.look[h.toLowerCase()] = c; }
+  return L;
+}
+/* 사이트 모양 (코드 없이): 값만 저장하고 CSS 는 여기서 만든다 */
+const LOOK_FONT = { rounded: '"NanumSquareRound","Nanum Gothic","Malgun Gothic",sans-serif', serif: '"Noto Serif KR","Nanum Myeongjo","Batang",serif', sans: '"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif', mono: '"Cascadia Mono","D2Coding",Consolas,monospace' };
+function fdevLookClean(v) {
+  if (!v || typeof v !== 'object') return null;
+  const o = { size: fdevNum(v.size, 80, 160, 100), line: fdevEnum(v.line, ['auto', 'wide', 'wider'], 'auto'), width: fdevEnum(v.width, ['auto', 'read', 'full'], 'auto'),
+    font: fdevEnum(v.font, ['auto', 'sans', 'rounded', 'serif', 'mono'], 'auto'), bg: fdevHex(v.bg) || '', fg: fdevHex(v.fg) || '', link: fdevHex(v.link) || '',
+    img: fdevEnum(v.img, ['auto', 'dim', 'hide'], 'auto'), motion: v.motion === 'off' ? 'off' : 'auto',
+    weight: fdevEnum(v.weight, ['auto', 'bold'], 'auto'), under: fdevEnum(v.under, ['auto', 'always', 'never'], 'auto') };
+  return o.weight !== 'auto' || o.under !== 'auto' || o.size !== 100 || o.line !== 'auto' || o.width !== 'auto' || o.font !== 'auto' || o.bg || o.fg || o.link || o.img !== 'auto' || o.motion !== 'auto' ? o : null;
+}
+function fdevLookCss(o) {
+  if (!o) return ''; const r = [];
+  if (o.size !== 100) r.push(`body{zoom:${(o.size / 100).toFixed(2)}}`);   // rem 쓰는 사이트에서 두 번 커지지 않게 zoom 하나만
+  if (o.line !== 'auto') r.push(`p,li,dd,blockquote,article div{line-height:${o.line === 'wide' ? 1.8 : 2.1} !important}`);
+  if (o.width === 'read') r.push('article,main,[role=main],.content,#content{max-width:720px !important;margin-left:auto !important;margin-right:auto !important}');
+  if (o.width === 'full') r.push('article,main,[role=main],.container,.content,#content,.wrap,#wrap{max-width:none !important}');
+  if (o.font !== 'auto') r.push(`body,body *:not(code):not(pre):not(kbd):not([class*=icon]):not(i){font-family:${LOOK_FONT[o.font]} !important}`);
+  if (o.bg) r.push(`html,body{background:${o.bg} !important}`);
+  if (o.fg) r.push(`body,body p,body li,body h1,body h2,body h3,body h4,body span,body td{color:${o.fg} !important}`);
+  if (o.link) r.push(`a,a *{color:${o.link} !important}`);
+  if (o.img === 'dim') r.push('img,video,picture,svg image{opacity:.3 !important;transition:opacity .2s}img:hover,video:hover{opacity:1 !important}');
+  if (o.img === 'hide') r.push('img,video,picture,figure{visibility:hidden !important}');
+  if (o.weight === 'bold') r.push('body,body p,body li,body span,body td{font-weight:600 !important}');
+  if (o.under === 'always') r.push('a{text-decoration:underline !important;text-underline-offset:2px}');
+  if (o.under === 'never') r.push('a{text-decoration:none !important}');
+  if (o.motion === 'off') r.push('*,*::before,*::after{animation:none !important;transition:none !important;scroll-behavior:auto !important}');
+  return r.join('\n');
+}
+/* 개발자 탭에서 CSS 를 쓰는 동안 저장 전에 미리 보여 준다. fDevelop 창을 닫거나 저장하면 없어진다 */
+let FDEV_LPREV = { ui: null, site: null };
+function fdevSel(v) { v = String(v || '').trim(); return v && v.length <= 300 && !/[{}<;@\\]/.test(v) ? v : ''; }
+const fdevChain = h => { const p = String(h || '').split('.'), out = []; if (/^[\d.]+$/.test(h)) return [h]; for (let i = 0; i <= p.length - 2; i++) out.push(p.slice(i).join('.')); return out; };
+const fdevHostOf = u => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; } };
+function fdevUiCss(W) {
+  if (!W || W.win.isDestroyed()) return;
+  const wc = W.ui.webContents, css = FDEV_LPREV.ui != null ? FDEV_LPREV.ui : DB.fdevLocal.off ? '' : (DB.fdevLocal.uiCss || '');
+  const old = W.fdUiKey; W.fdUiKey = null; const gen = W.fdUiGen = (W.fdUiGen || 0) + 1;
+  if (old) wc.removeInsertedCSS(old).catch(() => {});
+  // 빠르게 여러 번 불리면 늦게 끝난 옛 CSS 가 남지 않게 세대 번호로 확인한다
+  if (css.trim()) wc.insertCSS(css).then(k => { if (gen === W.fdUiGen && !wc.isDestroyed()) W.fdUiKey = k; else if (!wc.isDestroyed()) wc.removeInsertedCSS(k).catch(() => {}); }).catch(() => {});
+}
+function fdevSiteCss(t) {
+  try {
+    const wc = t.view.webContents; if (wc.isDestroyed()) return;
+    const h = fdevHostOf(wc.getURL());
+    for (const k of t.fdKeys || []) wc.removeInsertedCSS(k).catch(() => {});
+    t.fdKeys = []; const gen = t.fdGen = (t.fdGen || 0) + 1;
+    if (!h) return;
+    const keep = k => { if (gen === t.fdGen && !wc.isDestroyed()) t.fdKeys.push(k); else if (!wc.isDestroyed()) wc.removeInsertedCSS(k).catch(() => {}); };
+    const L = DB.fdevLocal, chain = fdevChain(h), off = L.off || chain.some(x => L.offSites.includes(x));
+    if (off) return;
+    // 숨기기는 그 주소만, 사이트 CSS 는 naver.com 에 쓰면 m.naver.com 같은 하위 주소에도 들어간다 (넓은 것부터)
+    const hide = L.hide[h] || [];
+    const css = chain.slice().reverse().map(x => fdevLookCss(L.look[x]) + '\n' + (FDEV_LPREV.site && FDEV_LPREV.site.host === x ? FDEV_LPREV.site.css : L.siteCss[x] || '')).filter(c => c.trim()).join('\n');
+    if (hide.length) wc.insertCSS(hide.map(x => x + '{display:none!important}').join('\n'), { cssOrigin: 'user' }).then(keep).catch(() => {});
+    if (css.trim()) wc.insertCSS(css).then(keep).catch(() => {});
+  } catch (e) {}
+}
+function fdevLocalApply(host) {
+  for (const W of wins.values()) { fdevUiCss(W); for (const t of W.tabs.values()) if (!t.lazy && (!host || fdevChain(fdevHostOf(t.url)).includes(host))) fdevSiteCss(t); }
+  fdevLocalNotify();
+}
+function fdevLocalNotify() { if (FDEV_WIN && !FDEV_WIN.isDestroyed()) FDEV_WIN.webContents.send('fi-ev:fdev-local', JSON.parse(JSON.stringify(DB.fdevLocal))); }
+const FDEV_PICK = `(()=>new Promise(res=>{
+const box=document.createElement('div'),tip=document.createElement('div'),bar=document.createElement('div');
+box.style.cssText='position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #4f5bd5;background:rgba(79,91,213,.12);border-radius:3px';
+tip.style.cssText='position:fixed;z-index:2147483647;pointer-events:none;background:#1f2328;color:#fff;font:12px/1.3 system-ui,sans-serif;padding:3px 7px;border-radius:4px;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+bar.style.cssText='position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2147483647;background:#1f2328;color:#fff;font:13px system-ui,sans-serif;padding:8px 14px;border-radius:6px;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.3)';
+bar.textContent='숨길 부분을 누르세요.  Shift 누르고 클릭: 비슷한 것 모두  ↑ 더 큰 부분  ↓ 더 작은 부분  Esc 그만두기';
+document.documentElement.append(box,tip,bar);let cur=null,stack=[];
+const ok=c=>/^[A-Za-z_][\\w-]*$/.test(c)&&!/\\d{4,}/.test(c);
+const sel=el=>{if(el.id&&ok(el.id))return'#'+el.id;const parts=[];let e=el;while(e&&e.nodeType===1&&e!==document.body&&e!==document.documentElement&&parts.length<5){let p=e.tagName.toLowerCase();if(e.id&&ok(e.id)){parts.unshift('#'+e.id);break;}const cls=[...e.classList].filter(ok).slice(0,2);if(cls.length)p+='.'+cls.join('.');const sib=e.parentElement?[...e.parentElement.children].filter(x=>x.tagName===e.tagName):[];if(sib.length>1)p+=':nth-of-type('+(sib.indexOf(e)+1)+')';parts.unshift(p);e=e.parentElement;}return parts.join(' > ');};
+const show=el=>{cur=el;const r=el.getBoundingClientRect();Object.assign(box.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});tip.textContent=sel(el)+'  '+Math.round(r.width)+'×'+Math.round(r.height);tip.style.left=Math.max(4,r.left)+'px';tip.style.top=Math.max(4,r.top-26)+'px';};
+const mv=ev=>{const el=document.elementFromPoint(ev.clientX,ev.clientY);if(el&&el!==cur&&el!==document.documentElement&&el!==document.body){stack=[];show(el);}};
+const done=v=>{removeEventListener('mousemove',mv,true);removeEventListener('click',ck,true);removeEventListener('keydown',kd,true);box.remove();tip.remove();bar.remove();res(v);};
+const ck=ev=>{ev.preventDefault();ev.stopPropagation();if(!cur){done(null);return;}let s=sel(cur);if(ev.shiftKey){const g=s.replace(/:nth-of-type\\(\\d+\\)/g,'');if(g.trim()&&!/^#/.test(s))s=g;}done(s);};
+const kd=ev=>{if(ev.key==='Escape'){ev.preventDefault();done(null);}else if(ev.key==='ArrowUp'&&cur&&cur.parentElement&&cur.parentElement!==document.body){ev.preventDefault();stack.push(cur);show(cur.parentElement);}else if(ev.key==='ArrowDown'&&stack.length){ev.preventDefault();show(stack.pop());}};
+addEventListener('mousemove',mv,true);addEventListener('click',ck,true);addEventListener('keydown',kd,true);
+}))()`;
+async function fdevPick(W, t) {
+  if (!t || !isWeb(t.url)) { send(W, 'toast', '웹 페이지에서만 고를 수 있어요.'); return; }
+  if (t.fdPicking) return;
+  const h = fdevHostOf(t.url);
+  t.view.webContents.focus();
+  let v = null; t.fdPicking = true;
+  try { v = await t.view.webContents.executeJavaScriptInIsolatedWorld(1060, [{ code: FDEV_PICK }], true); } catch (e) {} finally { t.fdPicking = false; }
+  const sel = fdevSel(v); if (!sel) return;
+  if (fdevHostOf(t.url) !== h) return;   // 고르는 사이에 다른 사이트로 넘어갔으면 저장하지 않는다
+  const l = DB.fdevLocal.hide[h] = DB.fdevLocal.hide[h] || [];
+  if (!l.includes(sel)) { l.push(sel); if (l.length > 100) l.shift(); }
+  saveDB(); fdevLocalApply(h);
+  send(W, 'toast', '숨겼어요. 페이지 단추 메뉴나 fDevelop 의 개발자 탭에서 다시 보이게 할 수 있어요.');
+}
+/** 주소창 검색 단축어: "yt 고양이" → 스타일에 정한 주소로 바로 검색 */
+function fdevKeyword(W, input) {
+  const v = String(input || '').trim(), m = /^(\S{1,12})(?:\s+(.+))?$/.exec(v); if (!m) return '';
+  const p = fdevFor(W); if (!p) return '';
+  const k = (p.dev && p.dev.keywords || []).find(x => x.k === m[1].toLowerCase());
+  if (!k) return '';
+  if (m[2]) return k.url.split('%s').join(encodeURIComponent(m[2]));
+  try { return new URL(k.url.replace('%s', '')).origin + '/'; } catch (e) { return ''; }   // 단축어만 치면 그 사이트 첫 화면
+}
+intHandle('fdev-local', () => JSON.parse(JSON.stringify(DB.fdevLocal)));
+/* fDevelop 을 열면서 바로 보여 줄 곳 (페이지 메뉴의 "이 사이트 모양 바꾸기") */
+let FDEV_FOCUS = null;
+intHandle('fdev-focus', () => { const f = FDEV_FOCUS; FDEV_FOCUS = null; return f; });
+function fdevFocusSite(t) { const h = fdevHostOf(t && t.url); if (!h) return; FDEV_FOCUS = { tab: 'dev', host: h }; const w = fdevOpen(); if (w && !w.webContents.isLoading()) w.webContents.send('fi-ev:fdev-focus'); }
+/* 새 탭 할 일 위젯: 이 컴퓨터에만 저장 */
+function ntTodoClean(l) { return (Array.isArray(l) ? l : []).slice(0, 50).map(x => x && typeof x.t === 'string' && x.t.trim() ? { id: /^[0-9a-f]{8}$/.test(x.id) ? x.id : require('crypto').randomBytes(4).toString('hex'), t: fdevStr(x.t, 100), done: !!x.done } : null).filter(Boolean); }
+intHandle('nt-todo', () => DB.ntTodo.slice());
+intHandle('nt-todo-set', (T, l) => { DB.ntTodo = ntTodoClean(l); saveDB(); for (const W of wins.values()) for (const t of W.tabs.values()) if (/^finder:\/\/newtab/i.test(t.url) && t !== T.t) try { t.view.webContents.send('fi-ev:todo'); } catch (e) {} return DB.ntTodo.slice(); });
+/* 페이지 글자 직접 고치기: 새로고침하면 원래대로 (저장하지 않는다) */
+const EDIT_BAR = `(()=>{if(window.__fdEdit)return 'on';window.__fdEdit=1;const b=document.createElement('div');
+b.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;background:#1f2328;color:#fff;font:13px system-ui,sans-serif;padding:8px 8px 8px 14px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center';
+const s=document.createElement('span');s.textContent='글자를 눌러 고칠 수 있어요. 새로고침하면 원래대로 돌아와요.';const x=document.createElement('button');x.textContent='끝내기';
+x.style.cssText='background:#fff;color:#1f2328;border:0;border-radius:5px;padding:5px 10px;font:600 12px system-ui,sans-serif;cursor:pointer';
+const end=()=>{window.__fdEdit=0;b.remove();removeEventListener('keydown',k,true);document.dispatchEvent(new CustomEvent('__fdEditEnd'));};const k=e=>{if(e.key==='Escape'&&e.shiftKey)end();};
+x.onclick=end;b.append(s,x);b.contentEditable='false';document.documentElement.append(b);addEventListener('keydown',k,true);return 'started';})()`;
+async function pageEdit(W, t) {
+  if (!t || !isWeb(t.url)) { send(W, 'toast', '웹 페이지에서만 고칠 수 있어요.'); return; }
+  const wc = t.view.webContents;
+  try {
+    const r = await wc.executeJavaScriptInIsolatedWorld(1062, [{ code: EDIT_BAR }]);
+    if (r === 'on') return;
+    await wc.executeJavaScript("document.designMode='on'");
+    wc.focus(); send(W, 'toast', '페이지 글자 고치기를 켰어요. 아래 끝내기 단추나 Shift+Esc 로 끝내요.');
+    wc.executeJavaScriptInIsolatedWorld(1062, [{ code: "new Promise(r=>document.addEventListener('__fdEditEnd',()=>r(1),{once:true}))" }]).then(() => { if (!wc.isDestroyed()) wc.executeJavaScript("document.designMode='off'").catch(() => {}); }).catch(() => {});
+  } catch (e) {}
+}
+/** 숨긴 선택자가 열린 탭에서 몇 개 맞는지 센다 (안 맞는 선택자를 찾기 위해). 그 사이트 탭이 없으면 null */
+intHandle('fdev-local-count', async (T, host) => {
+  host = String(host || ''); const sels = DB.fdevLocal.hide[host] || []; if (!sels.length) return null;
+  let t = null; for (const W of wins.values()) { if (W.incognito) continue; for (const y of W.tabs.values()) if (!t && !y.lazy && fdevHostOf(y.url) === host) t = y; }
+  if (!t) return null;
+  try { return await t.view.webContents.executeJavaScriptInIsolatedWorld(1061, [{ code: `(${JSON.stringify(sels)}).map(s=>{try{return document.querySelectorAll(s).length}catch(e){return -1}})` }]); } catch (e) { return null; }
+});
+intHandle('fdev-local-preview', (T, x) => {
+  x = x || {};
+  if (x.ui !== undefined) FDEV_LPREV.ui = typeof x.ui === 'string' ? x.ui.slice(0, 50000) : null;
+  let host = '';
+  if (x.site !== undefined) { const old = FDEV_LPREV.site; FDEV_LPREV.site = x.site && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(x.site.host || '')) ? { host: x.site.host.toLowerCase(), css: String(x.site.css || '').slice(0, 50000) } : null; host = (FDEV_LPREV.site || old || {}).host || ''; if (old && FDEV_LPREV.site && old.host !== FDEV_LPREV.site.host) fdevLocalApply(old.host); }
+  if (x.ui !== undefined) for (const W of wins.values()) fdevUiCss(W);
+  if (host) for (const W of wins.values()) for (const t of W.tabs.values()) if (!t.lazy && fdevChain(fdevHostOf(t.url)).includes(host)) fdevSiteCss(t);
+  return true;
+});
+/** 사이트 CSS 를 쓰다가 "페이지에서 고르기": 그 사이트 탭으로 가서 고른 부분의 선택자를 돌려준다 */
+intHandle('fdev-local-pick', async (T, host) => {
+  host = String(host || '').toLowerCase();
+  const Ws = [...wins.values()].filter(W => !W.incognito && !W.win.isDestroyed());
+  let W = null, t = null;
+  for (const X of Ws) { const a = X.tabs.get(X.active); if (a && fdevHostOf(a.url) === host) { W = X; t = a; break; } }
+  if (!t) for (const X of Ws) for (const y of X.tabs.values()) if (!t && !y.lazy && fdevHostOf(y.url) === host && isWeb(y.url)) { W = X; t = y; }
+  if (!t) return { err: host ? `${host} 탭이 열려 있지 않아요. 먼저 그 사이트를 열어 주세요.` : '사이트 주소를 먼저 쓰세요.' };
+  if (W.active !== t.id) activateTab(W, t.id);
+  W.win.focus(); t.view.webContents.focus();
+  if (t.fdPicking) return { err: '이미 그 탭에서 고르는 중이에요.' };
+  let v = null; t.fdPicking = true;
+  try { v = await t.view.webContents.executeJavaScriptInIsolatedWorld(1060, [{ code: FDEV_PICK.replace('숨길 부분을 누르세요.', 'CSS 를 넣을 부분을 누르세요.') }], true); } catch (e) {} finally { t.fdPicking = false; }
+  if (FDEV_WIN && !FDEV_WIN.isDestroyed()) FDEV_WIN.focus();
+  const sel = fdevSel(v); return sel ? { sel } : { err: '고르지 않았어요.' };
+});
+intHandle('fdev-local-export', async T => {
+  const W = T.W || [...wins.values()][0];
+  const r = await dialog.showSaveDialog(FDEV_WIN && !FDEV_WIN.isDestroyed() ? FDEV_WIN : W.win, { title: '개발자 설정 백업', defaultPath: path.join(app.getPath('documents'), 'finder-dev-settings.json'), filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return false;
+  fs.writeFileSync(r.filePath, JSON.stringify({ finderDev: 1, ...DB.fdevLocal }, null, 2)); return true;
+});
+intHandle('fdev-local-import', async T => {
+  const W = T.W || [...wins.values()][0];
+  const r = await dialog.showOpenDialog(FDEV_WIN && !FDEV_WIN.isDestroyed() ? FDEV_WIN : W.win, { title: '개발자 설정 불러오기', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  try {
+    if (fs.statSync(r.filePaths[0]).size > 2000000) return { err: '파일이 너무 커요.' };
+    const j = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')); if (!j || j.finderDev !== 1) return { err: 'Finder 개발자 설정 백업 파일이 아니에요.' };
+    const n = fdevLocalClean(j), L = DB.fdevLocal;
+    // 합치기: 백업에 있는 것만 덮어쓰고 지금 것은 남긴다
+    if (n.uiCss.trim()) L.uiCss = n.uiCss;
+    Object.assign(L.siteCss, n.siteCss); Object.assign(L.look, n.look);
+    for (const [h, l] of Object.entries(n.hide)) L.hide[h] = [...new Set([...(L.hide[h] || []), ...l])].slice(0, 100);
+    L.offSites = [...new Set([...L.offSites, ...n.offSites])];
+    saveDB(); fdevLocalApply(''); return JSON.parse(JSON.stringify(L));
+  } catch (e) { return { err: '파일을 읽지 못했어요.' }; }
+});
+intHandle('fdev-local-set', (T, x) => {
+  if (!x || typeof x !== 'object') return null;
+  const L = DB.fdevLocal; let host = '';
+  if (typeof x.uiCss === 'string') { L.uiCss = x.uiCss.slice(0, 50000); FDEV_LPREV.ui = null; }
+  if (typeof x.off === 'boolean') L.off = x.off;
+  if (x.siteOff && typeof x.siteOff === 'object') { host = String(x.siteOff.host || '').toLowerCase(); L.offSites = L.offSites.filter(h => h !== host); if (x.siteOff.off && /^[a-z0-9.-]+$/.test(host)) L.offSites.push(host); }
+  if (x.site && typeof x.site === 'object') { host = String(x.site.host || '').toLowerCase().replace(/^www\./, ''); if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host)) { const c = String(x.site.css || '').slice(0, 50000); if (c.trim()) L.siteCss[host] = c; else delete L.siteCss[host]; FDEV_LPREV.site = null; } else return { err: '사이트 주소를 확인해 주세요. (예: naver.com)' }; }
+  if (typeof x.clearHost === 'string') { host = x.clearHost.toLowerCase(); delete L.look[host]; delete L.siteCss[host]; delete L.hide[host]; L.offSites = L.offSites.filter(h => h !== host); }
+  if (x.look && typeof x.look === 'object') { host = String(x.look.host || '').toLowerCase().replace(/^www\./, ''); if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) return { err: '사이트 주소를 확인해 주세요. (예: naver.com)' }; const c = fdevLookClean(x.look.v); if (c) L.look[host] = c; else delete L.look[host]; }
+  if (x.addHide && typeof x.addHide === 'object') { host = String(x.addHide.host || '').toLowerCase().replace(/^www\./, ''); const v = fdevSel(x.addHide.sel); if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) return { err: '사이트 주소를 확인해 주세요. (예: naver.com)' }; if (!v) return { err: '쓸 수 없는 선택자예요. { } ; < @ 는 넣을 수 없어요.' }; const l = L.hide[host] = L.hide[host] || []; if (!l.includes(v)) l.push(v); if (l.length > 100) l.shift(); }
+  if (x.editHide && typeof x.editHide === 'object') { host = String(x.editHide.host || ''); const v = fdevSel(x.editHide.to), l = L.hide[host] || []; const i = l.indexOf(x.editHide.from); if (i < 0) return { err: '그 선택자를 찾지 못했어요.' }; if (!v) return { err: '쓸 수 없는 선택자예요. { } ; < @ 는 넣을 수 없어요.' }; l[i] = v; L.hide[host] = [...new Set(l)]; }
+  if (x.unhide && typeof x.unhide === 'object') { host = String(x.unhide.host || ''); const l = L.hide[host] || []; L.hide[host] = x.unhide.sel ? l.filter(v => v !== x.unhide.sel) : []; if (!L.hide[host].length) delete L.hide[host]; }
+  saveDB(); fdevLocalApply(host || '');
+  return JSON.parse(JSON.stringify(L));
+});
+
+const TOUR_V = '0.6'; let tourShown = false;
 function createWindow(opts = {}) {
   const incognito = !!opts.incognito;
   if (!incognito) sessFrozen = false;
@@ -891,9 +1320,14 @@ function createWindow(opts = {}) {
   setTimeout(reveal, 1500);   // 혹시 늦어지면 그냥 보여 준다
   ui.webContents.once('did-finish-load', () => {
     send(W, 'theme', themeInfo());
+    fdevUiCss(W);
+    if (!incognito && fdevFor(W)) { send(W, 'fdev', fdevResolve(fdevFor(W))); try { win.setTitleBarOverlay(overlayFor(false, W)); } catch (e) {} }
+    // 0.6 Aurora: 업데이트하고 처음 켰을 때 한 번만 새 기능을 둘러보게 한다
+    if (!incognito && app.isPackaged && DB.tour !== TOUR_V && !tourShown) { tourShown = true; setTimeout(() => { if (!win.isDestroyed()) send(W, 'tour'); }, 2200); }
     reveal();
     layout();
     const R = opts.restore;
+    if (R && Array.isArray(R.others) && !W.incognito) { W.pend = {}; for (const o of R.others.slice(0, 9)) if (o && Array.isArray(o.tabs) && o.tabs.length && (o.space === '' || spaceOf(o.space)) && o.space !== W.space) W.pend[o.space] = { active: o.active | 0, tabs: o.tabs.slice(0, 200), groups: o.groups }; }
     if (R && R.tabs && R.tabs.length) {
       const act = Math.min(Math.max(0, R.active | 0), R.tabs.length - 1);
       const gmap = new Map();
@@ -1006,8 +1440,8 @@ function makeView(t) {
   wc.on('media-started-playing', () => { t.media = true; t.playing = true; push(); });
   wc.on('media-paused', () => { t.playing = false; push(); });
   wc.on('did-start-navigation', ev => { try { if (ev.isMainFrame && !ev.isSameDocument) { t.blocked = 0; t.media = false; t.playing = false;
-    if (focusBlocked(ev.url)) { const u = ev.url; t.url = u; t.focusHeld = true; setImmediate(() => { try { wc.loadURL(focusPage(u)).catch(() => {}); } catch (e) {} }); } } } catch (e) {} });
-  wc.on('dom-ready', () => { t.darkKey = null; if (DB.settings.darkSites) darkApply(t); });
+    if (focusBlocked(ev.url, t)) { const u = ev.url; t.url = u; t.focusHeld = true; setImmediate(() => { try { wc.loadURL(focusPage(u, t)).catch(() => {}); } catch (e) {} }); } } } catch (e) {} });
+  wc.on('dom-ready', () => { t.darkKey = null; if (DB.settings.darkSites) darkApply(t); t.fdKeys = []; fdevSiteCss(t); });
   wc.on('did-start-navigation', ev => { try { if (ev.isMainFrame && !ev.isSameDocument) t.tr = trNew(); } catch (e) {} });   // 다른 페이지로 가면 번역 상태 초기화
   wc.on('did-navigate', (_e, u) => {
     if (String(u).startsWith(READER_PREFIX)) { t.readerOn = true; t.url = t.readerSrc || t.url; push(); return; }
@@ -1051,7 +1485,7 @@ function makeView(t) {
 }
 function newTab(W, url, activate = true, afterId = 0, o = {}) {
   const id = ++W.seq;
-  const t = { id, view: null, title: o.title || '새 탭', url: url, favicon: '', loading: !o.lazy, crashed: false, pinned: !!o.pinned, blocked: 0, lazy: o.lazy ? url : null, W };   // t.W: 이 탭이 있는 창 (탭을 다른 창으로 옮기면 바뀐다)
+  const t = { id, view: null, title: o.title || '새 탭', url: url, favicon: '', loading: !o.lazy, crashed: false, pinned: !!o.pinned, blocked: 0, lazy: o.lazy ? url : null, W, space: W.space || '' };   // t.W: 이 탭이 있는 창 (탭을 다른 창으로 옮기면 바뀐다)
   makeView(t);
   W.tabs.set(id, t);
   const pc = W.order.filter(x => W.tabs.get(x).pinned).length;
@@ -1152,7 +1586,7 @@ function closeTab(W, id) {
   if (inSplit(W, id)) { W.split.ids = W.split.ids.filter(x => x !== id); if (W.split.ids.length < 2) W.split = null; }
   if (W.shown.has(t.view)) { try { W.win.contentView.removeChildView(t.view); } catch (e) {} W.shown.delete(t.view); }
   try { t.view.webContents.close(); } catch (e) {}
-  if (!W.order.length) { if (!W.win.isDestroyed()) W.win.close(); return; }
+  if (!W.order.length) { if (!W.win.isDestroyed() && !spaceFallback(W)) W.win.close(); return; }
   if (W.active === id) activateTab(W, W.order[Math.min(i, W.order.length - 1)]);
   else sendTabs(W);
 }
@@ -1195,7 +1629,7 @@ function detachTab(W, id) {
   return t;
 }
 function attachTab(W, t, at) {
-  t.id = ++W.seq; t.W = W; t.group = 0;
+  t.id = ++W.seq; t.W = W; t.group = 0; t.space = W.space || '';
   W.tabs.set(t.id, t);
   const pc = W.order.filter(x => W.tabs.get(x).pinned).length;
   let pos = typeof at === 'number' && at >= 0 ? Math.min(at, W.order.length) : W.order.length;
@@ -1387,12 +1821,71 @@ function groupMenu(W, gid, pos) {
   ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || 40) });
 }
 
+/* 화면 분할 고르기: 늘어나는 칸마다 'Paticle 홈 / 주소 입력 / 열린 탭' 중에서 고르게 한다 */
+function splitStart(W, n) {
+  n = Math.max(2, Math.min(4, n | 0));
+  const have = W.split && W.split.ids.includes(W.active) ? W.split.ids.length : 1;
+  if (have > n) { W.split.ids = W.split.ids.slice(0, n); if (W.split.ids.length < 2) W.split = null; W.layout(); sendTabs(W); return; }
+  if (have === n) return;
+  W.splitWant = n; splitAsk(W);
+}
+function splitAsk(W) {
+  const have = W.split && W.split.ids.includes(W.active) ? W.split.ids.length : 1;
+  if (!W.splitWant || have >= W.splitWant) { W.splitWant = 0; send(W, 'split-pick', null); return; }
+  const used = new Set(W.split && W.split.ids.includes(W.active) ? W.split.ids : [W.active]);
+  const tabs = W.order.filter(id => !used.has(id)).map(id => { const t = W.tabs.get(id); return { id, title: String(t.title || '').slice(0, 120), url: t.lazy || t.url, fav: favOf(t) }; });
+  W.ui.webContents.focus();
+  send(W, 'split-pick', { n: have + 1, of: W.splitWant, tabs });
+}
+function splitAdd(W, d) {
+  if (!d || d.kind === 'cancel') { W.splitWant = 0; return; }
+  let id = 0;
+  if (d.kind === 'tab' && W.tabs.has(+d.id) && +d.id !== W.active) id = +d.id;
+  else if (d.kind === 'home') id = newTab(W, homeUrl(), false, W.active).id;
+  else if (d.kind === 'url') { const u = toUrl(String(d.v || '').slice(0, 2000)); if (!u) return; id = newTab(W, u, false, W.active).id; }
+  if (!id) return;
+  if (!W.splitWant) W.splitWant = Math.min(4, (W.split && W.split.ids.includes(W.active) ? W.split.ids.length : 1) + 1);
+  splitWith(W, id);
+  setTimeout(() => splitAsk(W), 60);
+}
+/* 주소창의 '페이지' 단추: 이 페이지에 하는 일을 한곳에 모았다 */
+function pageMenu(W, pos) {
+  const t = W.tabs.get(W.active); if (!t) return;
+  const web = isWeb(t.url), r = t.tr || trNew(), hlN = web ? hlLive(t.url).length : 0, priv = W.incognito;
+  Menu.buildFromTemplate([
+    { label: t.readerOn ? '읽기 모드 끄기' : '읽기 모드', accelerator: 'F9', enabled: web || !!t.readerOn, click: () => toggleReader(W, t) },
+    { label: r.state === 'done' || r.state === 'busy' ? '원문 보기 (번역 끄기)' : '한국어로 번역', enabled: web, click: () => trToggle(W, t) },
+    { type: 'separator' },
+    { label: inReadlist(t.url) ? '읽기 목록에서 빼기' : '읽기 목록에 넣기', enabled: web && !priv, click: () => rlToggle(W, t) },
+    { label: hlN ? '형광펜 · 메모 (' + hlN + ')' : '형광펜 · 메모', enabled: web && !priv, click: () => send(W, 'hl-open') },
+    { type: 'separator' },
+    { label: '보내기', enabled: web, submenu: [
+      { label: '휴대폰으로 (QR)', click: () => send(W, 'share-open', { tab: 'qr' }) },
+      { label: 'Chat Space 로', enabled: !priv, click: () => send(W, 'share-open', { tab: 'space' }) },
+      { label: 'Bang 메모로', enabled: !priv, click: () => send(W, 'share-open', { tab: 'bang' }) },
+      { type: 'separator' },
+      { label: '주소 복사', click: () => { clipboard.writeText(t.url); send(W, 'toast', '주소를 복사했어요.'); } },
+    ] },
+    captureMenu(W, t),
+    { label: TG.host && TG.host.t === t ? '화면 공유 관리' : '이 탭 화면 공유', enabled: web && !priv && !TG.guest && (!TG.host || TG.host.t === t), click: () => (TG.host ? tgMenu(W, pos) : tgStart(W, t)) },
+    { type: 'separator' },
+    { label: '이 사이트를 앱으로 설치', enabled: web && !priv, click: () => appInstall(W, t) },
+    { label: '웹 패널로 넣기', enabled: web && !priv, click: () => webPanelAdd(W, t) },
+    { label: '사이트 정보 · 권한', enabled: web, click: () => send(W, 'site-open') },
+    { type: 'separator' },
+    { label: '요소 숨기기 (마우스로 고르기)', enabled: web, click: () => fdevPick(W, t) },
+    { label: '이 사이트 모양 바꾸기', enabled: web, click: () => fdevFocusSite(t) },
+    { label: '페이지 글자 직접 고치기', enabled: web, click: () => pageEdit(W, t) },
+    ...(((h) => fdevChain(h).some(x => DB.fdevLocal.siteCss[x]) || (DB.fdevLocal.hide[h] || []).length ? [{ label: '이 사이트에 내 CSS · 숨기기 적용', type: 'checkbox', checked: !DB.fdevLocal.offSites.includes(h), click: () => { const L = DB.fdevLocal; L.offSites = L.offSites.includes(h) ? L.offSites.filter(x => x !== h) : L.offSites.concat(h); saveDB(); fdevLocalApply(h); } }] : [])(fdevHostOf(t.url))),
+    ...((DB.fdevLocal.hide[fdevHostOf(t.url)] || []).length ? [{ label: `이 사이트에서 숨긴 것 다시 보이기 (${DB.fdevLocal.hide[fdevHostOf(t.url)].length})`, click: () => { delete DB.fdevLocal.hide[fdevHostOf(t.url)]; saveDB(); fdevLocalApply(fdevHostOf(t.url)); send(W, 'toast', '숨긴 것을 모두 다시 보이게 했어요.'); } }] : []),
+  ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || TOP) });
+}
 function splitMenu(W) {
   const n = W.split ? W.split.ids.length : 1, m = W.split ? W.split.mode : 'auto';
   return [
-    { label: '2칸', type: 'radio', checked: n === 2, enabled: W.order.length >= 2, click: () => splitN(W, 2) },
-    { label: '3칸', type: 'radio', checked: n === 3, enabled: W.order.length >= 3, click: () => splitN(W, 3) },
-    { label: '4칸', type: 'radio', checked: n === 4, enabled: W.order.length >= 4, click: () => splitN(W, 4) },
+    { label: '2칸', type: 'radio', checked: n === 2, click: () => splitStart(W, 2) },
+    { label: '3칸', type: 'radio', checked: n === 3, click: () => splitStart(W, 3) },
+    { label: '4칸', type: 'radio', checked: n === 4, click: () => splitStart(W, 4) },
     { type: 'separator' },
     ...(n === 2 ? [{ label: '좌우로', type: 'radio', checked: m !== 'rows', click: () => splitMode(W, 'auto') }, { label: '위아래로', type: 'radio', checked: m === 'rows', click: () => splitMode(W, 'rows') }] : []),
     ...(n === 3 ? [{ label: '왼쪽 크게', type: 'radio', checked: m !== 'cols', click: () => splitMode(W, 'auto') }, { label: '세 줄로', type: 'radio', checked: m === 'cols', click: () => splitMode(W, 'cols') }] : []),
@@ -1425,7 +1918,7 @@ function tabMenu(W, id, pos) {
     { label: '다른 스페이스에서 열기', enabled: !W.incognito && isWeb(t.lazy || t.url), submenu: spaceItems(null, t.lazy || t.url).filter(x => !x.label || !/스페이스 관리/.test(x.label)) },
     { label: '탭을 다른 창으로 옮기기', enabled: otherWindows(W).length > 0, submenu: otherWindows(W).map(X => ({ label: winTitle(X), click: () => moveTabToWindow(W, id, X) })) },
     { type: 'separator' },
-    { label: TG.host && TG.host.t === t ? '함께 보기 관리' : '이 탭 함께 보기 시작', enabled: !W.incognito && isWeb(t.lazy || t.url) && !TG.guest && (!TG.host || TG.host.t === t), click: () => (TG.host ? tgMenu(W, pos) : tgStart(W, t)) },
+    { label: TG.host && TG.host.t === t ? '화면 공유 관리' : '이 탭 화면 공유 시작', enabled: !W.incognito && isWeb(t.lazy || t.url) && !TG.guest && (!TG.host || TG.host.t === t), click: () => (TG.host ? tgMenu(W, pos) : tgStart(W, t)) },
     { label: '탭 닫기', accelerator: 'CmdOrCtrl+W', click: () => closeTab(W, id) },
     { label: '다른 탭 닫기', enabled: others.length > 0, click: () => { if (W.active !== id) activateTab(W, id); closeMany(W, others); } },
     { label: '오른쪽 탭 닫기', enabled: right.length > 0, click: () => { if (right.includes(W.active)) activateTab(W, id); closeMany(W, right); } },
@@ -1454,10 +1947,10 @@ function tabState(t) {
 function W_of(t) { if (t && t.W && t.W.tabs.get(t.id) === t) return t.W; for (const W of wins.values()) if (W.tabs.get(t.id) === t) return W; return null; }
 function sendTabs(W) {
   if (!W || !W.win || W.win.isDestroyed()) return;   // 창을 닫는 중에 늦게 온 탭 이벤트는 무시
-  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow, space: (() => { const x = spaceOf(W.space); return x ? { name: x.name, color: x.color } : null; })(), focus: focusOn() ? DB.focus.until : 0, dark: !!DB.settings.darkSites, trAuto: !!DB.settings.trAuto, tg: TG.host ? { code: TG.host.code, n: [...TG.host.peers.values()].filter(p => p.ok).length, mine: TG.host.t.W === W, tab: TG.host.t.id, ctrl: [...TG.host.peers.values()].some(p => p.ok && p.mode === 'ctrl') } : null });
+  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow, space: (() => { const x = spaceOf(W.space); return x ? { name: x.name, color: x.color, focus: !!x.focus } : null; })(), spaceId: W.space || '', spaceCanAdd: DB.spaces.length < SPACE_MAX, spacePresets: DB.spaces.length ? [] : SPACE_PRESETS, spaces: W.incognito ? [] : [{ id: '', name: '기본', color: 'gray' }].concat(DB.spaces).map(x => ({ id: x.id, name: x.name, color: x.color, focus: !!x.focus, sep: !!x.sep, n: spaceTabCount(W, x.id) })), focus: focusOn() ? DB.focus.until : 0, dark: !!DB.settings.darkSites, trAuto: !!DB.settings.trAuto, tg: TG.host ? { code: TG.host.code, n: [...TG.host.peers.values()].filter(p => p.ok).length, mine: TG.host.t.W === W, tab: TG.host.t.id, ctrl: [...TG.host.peers.values()].some(p => p.ok && p.mode === 'ctrl') } : null });
   if (!W.incognito) saveSession();
   const t = W.tabs.get(W.active);
-  if (t) { const x = spaceOf(W.space); W.win.setTitle((t.title || 'Paticle Finder') + (W.incognito ? ' — 시크릿' : x ? ' — ' + x.name : '') + ' - Paticle Finder'); }
+  if (t) { const x = spaceOf(W.space); W.win.setTitle((t.title || 'Paticle Finder') + (W.incognito ? ' (시크릿)' : x ? ' (' + x.name + ')' : '') + ' - Paticle Finder'); }
 }
 function send(W, ch, data) {
   try { if (!W.ui.webContents.isDestroyed()) W.ui.webContents.send('finder:' + ch, data); } catch (e) {}
@@ -1545,6 +2038,7 @@ function onKey(W, e, input, t) {
   const wc = cur && cur.view.webContents;
   let hit = true;
   if (c && !input.shift && !input.alt && k === 'k') openPalette(W, 'all');
+  else if (c && input.alt && !input.shift && /^[1-9]$/.test(k)) { if (!W.incognito) { const all = [''].concat(DB.spaces.map(x => x.id)), id = all[+k - 1]; if (id !== undefined) spaceSwitch(W, id); } }
   else if (input.alt && !c && k === 'p') { if (cur) mediaAct(W, cur.id, 'pip'); }
   else if (input.alt && !c && k === 'r') readAloud(W, cur);
   else if (input.alt && !c && (k === '.' || k === '>')) rateStep(W, cur, 1);
@@ -1557,8 +2051,8 @@ function onKey(W, e, input, t) {
   else if (c && !input.shift && k === 'n') createWindow({ url: newTabUrl() });
   else if (c && k === 'w') { if (cur) closeTab(W, cur.id); }
   else if (c && !input.shift && k === 'j') send(W, 'dl-open');
-  else if (c && !input.shift && k === 'h') openInternal(W, 'history');
-  else if (c && input.shift && k === 'o') openInternal(W, 'bookmarks');
+  else if (c && !input.shift && k === 'h') openInternal(W, 'library', 'history');
+  else if (c && input.shift && k === 'o') openInternal(W, 'library', 'bookmarks');
   else if (c && k === ',') openInternal(W, 'settings');
   else if (input.shift && !c && k === 'escape') openInternal(W, 'tasks');
   else if (k === 'f9') { if (cur) toggleReader(W, cur); }
@@ -1727,6 +2221,25 @@ setInterval(() => {
     if (old.length) { const n = toDrawer(W, old, 'auto'); if (n) send(W, 'toast', `${days}일 동안 안 본 탭 ${n}개를 탭 서랍에 넣었어요.`); }
   }
 }, 10 * 60000);
+/* ---- 0.6 Aurora: 보관함 (북마크 · 읽기 목록 · 형광펜 · 방문 기록 · 다운로드를 한 화면에서) ---- */
+intHandle('lib-readlist', () => DB.readlist.slice(0, 500).map(x => ({ url: x.url, title: x.title || x.url, read: !!x.read, ts: x.added || x.ts || 0 })));
+intHandle('lib-hl', () => Object.entries(DB.hl).map(([url, list]) => {
+  const L = (list || []).filter(h => h && !h.del); if (!L.length || !isWeb(url)) return null;
+  return { url, title: (L.find(h => h.title) || {}).title || url, ts: Math.max(...L.map(h => h.ts || 0)), items: L.map(h => ({ id: h.id, quote: h.quote, note: h.note || '', color: h.color })) };
+}).filter(Boolean).sort((a, b) => b.ts - a.ts).slice(0, 500));
+intHandle('lib-hl-del', (T, url, id) => {
+  const list = DB.hl[hlKey(String(url))]; const h = list && list.find(x => x.id === id); if (!h) return false;
+  h.del = true; h.quote = String(h.quote || '').slice(0, 40); h.note = ''; h.ts = Date.now(); saveDB(); syncSoon();
+  for (const W of wins.values()) for (const t of W.tabs.values()) if (hlKey(t.url) === hlKey(String(url))) { hlPush(t); sendTabs(W); }
+  return true;
+});
+intHandle('lib-dl', () => DB.downloads.filter(d => !d.incog).slice(0, 300).map(d => ({ id: d.id, name: d.name, url: d.url, state: d.state, total: d.total, received: d.received, ts: d.ts, exists: !!(d.path && fs.existsSync(d.path)) })));
+intHandle('lib-dl-act', (T, id, act) => {
+  if (!['open', 'show', 'retry', 'remove'].includes(act)) return false;
+  if (act === 'remove') { DB.downloads = DB.downloads.filter(d => d.id !== +id || d.state === 'progressing'); dlSave(); dlBroadcast(); return true; }
+  const W = T.W || [...wins.values()].find(X => !X.incognito); if (W) { dlAction(W, +id, act); dlSave(); dlBroadcast(); }
+  return true;
+});
 intHandle('drawer', () => DB.drawer.slice(0, 200));
 intHandle('drawer-open', (T, url) => { const i = DB.drawer.findIndex(x => x.url === url); if (i < 0 || !isWeb(url)) return false; DB.drawer.splice(i, 1); saveDB(); if (T.W) newTab(T.W, url, true); return true; });
 intHandle('drawer-remove', (T, url) => { DB.drawer = DB.drawer.filter(x => x.url !== url); saveDB(); return true; });
@@ -1997,8 +2510,8 @@ function paticleJob(type, payload, opts = {}) {
 ipcMain.handle('finder:pjob', (e, type, payload) => { const W = winOf(e); if (!W || W.incognito) return { ok: false, msg: '시크릿 창에서는 쓸 수 없어요.' }; if (!['spaces', 'space-share', 'bang-note', 'notifs', 'whoami'].includes(type)) return { ok: false }; return paticleJob(type, payload); });
 
 /* 알림 센터: 웨어메일 안 읽은 메일 · 메신저·Chat Space 의 최근 메시지 (24시간). 열려 있는 Paticle 화면이 있을 때 10분마다 배지만 새로 고친다 */
-/* ================= 함께 보기 · 함께 하기 (0.5.1 4차) =================
-   호스트가 탭 하나를 공유하면, 참가자는 그 화면을 보고(보기만) 허락받으면 클릭·입력·파일 올리기까지 함께 한다(함께 하기).
+/* ================= 화면 공유 · 같이 조작 (0.5.1 4차) =================
+   호스트가 탭 하나를 공유하면, 참가자는 그 화면을 보고(보기만) 허락받으면 클릭·입력·파일 올리기까지 함께 한다(같이 조작).
    - 연결 신호(누가 들어오는지, WebRTC 연결 정보)는 Paticle 로그인 화면(숨겨 둔 paticle.com)이 Supabase Realtime 으로 주고받는다.
      Finder 는 로그인 정보(토큰)를 받지 않는다.
    - 화면과 입력은 WebRTC 로 컴퓨터끼리 바로 주고받는다 (서버를 거치지 않음).
@@ -2009,7 +2522,7 @@ const TG_MAX = 4;   // 호스트 말고 최대 4명
 const TG_COLORS = ['#ef4444', '#22a55a', '#f97316', '#8b5cf6', '#0ea5b7', '#ec4899'];
 const tgHex = n => require('crypto').randomBytes(n).toString('hex');
 
-/* 신호용 Paticle 화면 (함께 보기 동안만 숨겨서 띄워 둔다) */
+/* 신호용 Paticle 화면 (화면 공유 동안만 숨겨서 띄워 둔다) */
 function tgBridge() {
   return new Promise(res => {
     if (TG.bw && !TG.bw.isDestroyed()) return res(TG.bw);
@@ -2049,13 +2562,13 @@ function tgPushState(H) {
   tgEng(H, { k: 'state', away: !!H.away, privacy: !!H.privacy, w: b.width, h: b.height, host: H.me.name, title: H.t.title || '', url: H.t.url || '', peers: tgPeersInfo(H) });
 }
 async function tgStart(W, t) {
-  if (W.incognito) { send(W, 'toast', '시크릿 창에서는 함께 보기를 할 수 없어요.'); return; }
-  if (!t || !isWeb(t.url)) { send(W, 'toast', '웹 페이지 탭에서만 함께 보기를 시작할 수 있어요.'); return; }
-  if (TG.host) { activateTab(tgWinOf(TG.host), TG.host.t.id); send(W, 'toast', '이미 함께 보기 중이에요. 코드: ' + TG.host.code); return; }
-  if (TG.guest) { send(W, 'toast', '다른 사람의 함께 보기에 참가 중이에요. 먼저 나와 주세요.'); return; }
-  send(W, 'toast', '함께 보기를 준비하고 있어요…');
+  if (W.incognito) { send(W, 'toast', '시크릿 창에서는 화면 공유를 할 수 없어요.'); return; }
+  if (!t || !isWeb(t.url)) { send(W, 'toast', '웹 페이지 탭에서만 화면 공유를 시작할 수 있어요.'); return; }
+  if (TG.host) { activateTab(tgWinOf(TG.host), TG.host.t.id); send(W, 'toast', '이미 화면 공유 중이에요. 코드: ' + TG.host.code); return; }
+  if (TG.guest) { send(W, 'toast', '다른 사람의 화면 공유에 참가 중이에요. 먼저 나와 주세요.'); return; }
+  send(W, 'toast', '화면 공유를 준비하고 있어요…');
   const r = await tgJob('tg-create', { title: String(t.title || '').slice(0, 200) });
-  if (!r || !r.ok) { send(W, 'toast', (r && r.msg) || '함께 보기를 만들지 못했어요.'); tgBridgeClose(); return; }
+  if (!r || !r.ok) { send(W, 'toast', (r && r.msg) || '화면 공유를 만들지 못했어요.'); tgBridgeClose(); return; }
   const H = { id: r.id, code: r.code, me: { uid: r.uid, name: r.name || '호스트' }, W, t, peers: new Map(), away: false, privacy: false, lastActor: 'host', lastAt: 0, inj: false, files: [], started: Date.now() };
   TG.host = H;
   const o = await tgJob('tg-open', { id: H.id, role: 'host' });
@@ -2067,7 +2580,8 @@ async function tgStart(W, t) {
   H.limitT = setTimeout(() => tgEnd('time'), 6 * 3600e3);
   try { clipboard.writeText(H.code); } catch (e) {}
   tgBroadcastUi();
-  send(W, 'toast', `함께 보기를 시작했어요. 참가 코드 ${H.code} 를 복사했어요. 들어오는 사람마다 허락을 물어봐요.`);
+  send(W, 'toast', `화면 공유를 시작했어요. 참가 코드 ${H.code} 를 복사했어요. 들어오는 사람마다 허락을 물어봐요.`);
+  tgQr(W);   // 코드 · QR 을 바로 보여 준다 (휴대폰은 QR 을 찍으면 paticle.com 에서 참여)
 }
 function tgFrames(H) {
   const wc = H.t.view.webContents;
@@ -2107,9 +2621,9 @@ async function tgTick(H) {
 }
 async function tgAsk(H, from, pid) {
   const W = tgWinOf(H);
-  const r = await dialog.showMessageBox(W.win, { type: 'question', buttons: ['함께 하기 허용', '보기만 허용', '거절'], defaultId: 1, cancelId: 2, noLink: true, title: '함께 보기',
-    message: `${from.name || '이름 없는 사람'} 님이 함께 보기에 들어오려고 해요.`,
-    detail: `공유하는 탭: ${H.t.title || H.t.url}\n\n· 보기만: 이 탭 화면만 봐요.\n· 함께 하기: 이 탭에서 클릭·입력·파일 올리기를 할 수 있어요. 비밀번호·카드 번호 칸에는 못 쓰고, 내 클립보드는 못 봐요.\n언제든 주소창 옆 '함께' 단추에서 바꾸거나 내보낼 수 있어요.` });
+  const r = await dialog.showMessageBox(W.win, { type: 'question', buttons: ['같이 조작 허용', '보기만 허용', '거절'], defaultId: 1, cancelId: 2, noLink: true, title: '화면 공유',
+    message: `${from.name || '이름 없는 사람'} 님이 화면 공유에 들어오려고 해요.`,
+    detail: `공유하는 탭: ${H.t.title || H.t.url}\n\n· 보기만: 이 탭 화면만 봐요.\n· 같이 조작: 이 탭에서 클릭·입력·파일 올리기를 할 수 있어요. 비밀번호·카드 번호 칸에는 못 쓰고, 내 클립보드는 못 봐요.\n언제든 주소창 옆 '함께' 단추에서 바꾸거나 내보낼 수 있어요.` });
   return r.response === 0 ? 'ctrl' : r.response === 1 ? 'view' : '';
 }
 async function tgHostSignal(H, m) {
@@ -2127,7 +2641,7 @@ async function tgHostSignal(H, m) {
     await tgSend(H.id, { k: 'approved', to: pid, mode, host: H.me.name, title: H.t.title || '' });
     tgEng(H, { k: 'peer-add', pid, name: p.name, mode, color: p.color });
     tgPushState(H); tgSnap(H); tgBroadcastUi();
-    send(tgWinOf(H), 'toast', `${p.name} 님이 들어왔어요 (${mode === 'ctrl' ? '함께 하기' : '보기만'}).`);
+    send(tgWinOf(H), 'toast', `${p.name} 님이 들어왔어요 (${mode === 'ctrl' ? '같이 조작' : '보기만'}).`);
     return;
   }
   const p = H.peers.get(pid); if (!p) return;
@@ -2135,7 +2649,7 @@ async function tgHostSignal(H, m) {
   else if (m.k === 'leave') { tgDrop(H, pid, false); }
   else if (m.k === 'ctrl-req' && p.ok && p.mode === 'view' && !p.asking) {
     p.asking = true;
-    const r = await dialog.showMessageBox(tgWinOf(H).win, { type: 'question', buttons: ['허용', '거절'], defaultId: 1, cancelId: 1, title: '함께 하기', message: `${p.name} 님이 이 탭을 함께 조작하고 싶어 해요.`, detail: '허용하면 클릭·입력·파일 올리기를 할 수 있어요. 비밀번호·카드 번호 칸에는 못 써요.' });
+    const r = await dialog.showMessageBox(tgWinOf(H).win, { type: 'question', buttons: ['허용', '거절'], defaultId: 1, cancelId: 1, title: '같이 조작', message: `${p.name} 님이 이 탭을 함께 조작하고 싶어 해요.`, detail: '허용하면 클릭·입력·파일 올리기를 할 수 있어요. 비밀번호·카드 번호 칸에는 못 써요.' });
     p.asking = false;
     if (r.response === 0 && H.peers.get(pid) === p) tgMode(H, pid, 'ctrl'); else tgSend(H.id, { k: 'mode', to: pid, mode: p.mode, denied: true });
   }
@@ -2169,10 +2683,10 @@ async function tgEnd(why) {
   try { if (H.engine) H.engine.webContents.close(); } catch (e) {}
   for (const f of H.files) { try { fs.rmSync(f, { recursive: true, force: true }); } catch (e) {} }
   tgBroadcastUi();
-  const W = tgWinOf(H); if (W && W.win && !W.win.isDestroyed()) send(W, 'toast', why === 'closed' ? '공유하던 탭을 닫아서 함께 보기를 끝냈어요.' : why === 'time' ? '6시간이 지나 함께 보기를 끝냈어요.' : '함께 보기를 끝냈어요.');
+  const W = tgWinOf(H); if (W && W.win && !W.win.isDestroyed()) send(W, 'toast', why === 'closed' ? '공유하던 탭을 닫아서 화면 공유를 끝냈어요.' : why === 'time' ? '6시간이 지나 화면 공유를 끝냈어요.' : '화면 공유를 끝냈어요.');
 }
 
-/* 참가자 입력을 호스트 탭에 넣는다 (함께 하기인 사람만) */
+/* 참가자 입력을 호스트 탭에 넣는다 (같이 조작인 사람만) */
 const TG_KEYS = new Set(['Enter', 'Backspace', 'Delete', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Space']);
 const TG_KEYCODE = { Space: ' ', Enter: 'Return' };
 async function tgGuard(H, pid) {
@@ -2280,21 +2794,32 @@ async function tgFiles(H, pid, fid, list) {
   if (ok) send(tgWinOf(H), 'toast', `${p.name} 님이 파일 ${out.length}개를 넣었어요.`);
   return ok;
 }
+/* 휴대폰 · 다른 브라우저에서는 paticle.com 이 참가자 화면이 된다 (Paticle 로그인 필요, 호스트가 허락해야 보임) */
+const tgJoinUrl = code => PATICLE_HOME.replace(/\/?$/, '/') + '?join=' + encodeURIComponent(code);
+async function tgQr(W) {
+  const H = TG.host; if (!H) return;
+  try { QR = QR || require('qrcode'); } catch (e) { send(W, 'toast', 'QR 코드를 만들 수 없어요.'); return; }
+  const u = tgJoinUrl(H.code);
+  const svg = await QR.toString(u, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
+  send(W, 'tg-qr', { code: H.code, url: u, img: 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64') });
+}
 function tgMenu(W, pos) {
   const H = TG.host; if (!H) return;
   const peers = [...H.peers.values()].filter(p => p.ok);
   Menu.buildFromTemplate([
     { label: `참가 코드 ${H.code} 복사`, click: () => { clipboard.writeText(H.code); send(W, 'toast', '참가 코드를 복사했어요.'); } },
+    { label: '휴대폰으로 참여 (QR 코드)', click: () => tgQr(W) },
+    { label: '참여 링크 복사', click: () => { clipboard.writeText(tgJoinUrl(H.code)); send(W, 'toast', '참여 링크를 복사했어요. 휴대폰 · 다른 브라우저에서 열면 바로 참여할 수 있어요.'); } },
     { label: '공유 중인 탭으로 가기', click: () => { const X = tgWinOf(H); activateTab(X, H.t.id); X.win.focus(); } },
     { type: 'separator' },
-    ...(peers.length ? peers.map(p => ({ label: `${p.name} · ${p.mode === 'ctrl' ? '함께 하기' : '보기만'}`, submenu: [
-      { label: '함께 하기 (조작 허용)', type: 'radio', checked: p.mode === 'ctrl', click: () => tgMode(H, p.pid, 'ctrl') },
+    ...(peers.length ? peers.map(p => ({ label: `${p.name} · ${p.mode === 'ctrl' ? '같이 조작' : '보기만'}`, submenu: [
+      { label: '같이 조작 (클릭 · 입력 허용)', type: 'radio', checked: p.mode === 'ctrl', click: () => tgMode(H, p.pid, 'ctrl') },
       { label: '보기만', type: 'radio', checked: p.mode === 'view', click: () => tgMode(H, p.pid, 'view') },
       { type: 'separator' }, { label: '내보내기', click: () => tgDrop(H, p.pid, true) },
     ] })) : [{ label: '아직 들어온 사람이 없어요', enabled: false }]),
     { type: 'separator' },
     { label: '모두 보기만으로', enabled: peers.some(p => p.mode === 'ctrl'), click: () => peers.forEach(p => tgMode(H, p.pid, 'view')) },
-    { label: '함께 보기 끝내기', click: () => tgEnd('stop') },
+    { label: '화면 공유 끝내기', click: () => tgEnd('stop') },
   ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || TOP) });
 }
 
@@ -2303,11 +2828,11 @@ function tgOpenViewer(W, code) { const u = 'finder://together/' + (code ? '#' + 
 async function tgJoin(wc, code) {
   code = String(code || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
   if (code.length !== 6) return { ok: false, msg: '참가 코드 6자리를 넣어 주세요.' };
-  if (TG.host) return { ok: false, msg: '함께 보기를 공유하는 중에는 참가할 수 없어요.' };
-  if (TG.guest && TG.guest.wc !== wc) return { ok: false, msg: '이미 다른 함께 보기에 참가 중이에요.' };
+  if (TG.host) return { ok: false, msg: '화면 공유를 공유하는 중에는 참가할 수 없어요.' };
+  if (TG.guest && TG.guest.wc !== wc) return { ok: false, msg: '이미 다른 화면 공유에 참가 중이에요.' };
   const T = tabByWc(wc); if (!T || T.W.incognito) return { ok: false, msg: '시크릿 창에서는 참가할 수 없어요.' };
   const r = await tgJob('tg-lookup', { code });
-  if (!r || !r.ok) { tgBridgeClose(); return { ok: false, msg: (r && r.msg) || '그 코드의 함께 보기를 찾지 못했어요.' }; }
+  if (!r || !r.ok) { tgBridgeClose(); return { ok: false, msg: (r && r.msg) || '그 코드의 화면 공유를 찾지 못했어요.' }; }
   const G = { id: r.id, code, pid: tgHex(6), wc, host: r.host_name || '호스트', title: r.title || '' };
   TG.guest = G;
   const o = await tgJob('tg-open', { id: G.id, role: 'guest' });
@@ -2431,22 +2956,96 @@ ipcMain.on('finder:rl-toggle', e => { const W = winOf(e); if (W) rlToggle(W, W.t
 
 /* ---- 스페이스: 로그인·쿠키·사이트 저장공간을 따로 쓰는 창 (북마크·방문 기록은 같이 쓴다) ---- */
 const SPACE_MAX = 8;
-const spacePart = id => (id ? 'persist:finder-sp-' + id : PARTITION);
+// sep: 로그인 따로 쓰기 (끄면 기본 스페이스와 로그인을 같이 쓰는, 탭 묶음만 다른 스페이스)
+const spacePart = id => { const x = spaceOf(id); return x && x.sep ? 'persist:finder-sp-' + id : PARTITION; };
 const spaceOf = id => (id && DB.spaces.find(s => s.id === id)) || null;
 const spaceColor = c => (GCOLORS.some(g => g.k === c) ? c : 'blue');
-function spaceAdd(name, color) {
+function spaceAdd(name, color, o = {}) {
   if (DB.spaces.length >= SPACE_MAX) return null;
   const used = new Set(DB.spaces.map(s => s.color));
   const s = { id: require('crypto').randomBytes(4).toString('hex'), name: String(name || '').trim().slice(0, 24) || '스페이스 ' + (DB.spaces.length + 1),
-    color: GCOLORS.some(g => g.k === color) ? color : (GCOLORS.find(g => !used.has(g.k)) || GCOLORS[0]).k };
+    color: GCOLORS.some(g => g.k === color) ? color : (GCOLORS.find(g => !used.has(g.k)) || GCOLORS[0]).k,
+    sep: !!o.sep, focus: !!o.focus, start: spaceStartOk(o.start) };
   DB.spaces.push(s); saveDB(); return s;
+}
+/* 스페이스를 열 때 처음 띄울 페이지: Paticle 홈 / 새 탭 / 직접 입력한 주소 */
+function spaceStartOk(v) { v = String(v || ''); return v === 'home' || v === 'newtab' || (isWeb(v) && v.length < 2000) ? v : 'home'; }
+function spaceStartUrl(id) { const x = spaceOf(id), v = x ? x.start : (DB.settings.newtab === 'home' ? 'home' : 'newtab'); return v === 'newtab' ? NEWTAB : v === 'home' ? homeUrl() : v; }
+const SPACE_PRESETS = [
+  { name: '업무', color: 'blue', sep: true, focus: false },
+  { name: '공부', color: 'green', sep: false, focus: true },
+  { name: '개인', color: 'pink', sep: false, focus: false },
+];
+
+/* ---- 같은 창에서 스페이스 바꾸기: 창마다 스페이스별 탭 묶음을 따로 갖고 있다가 갈아 끼운다 ---- */
+const BUCKET_KEYS = ['order', 'active', 'split', 'closed', 'groups', 'gseq'];
+const spaceTabCount = (W, id) => (W.space || '') === id ? W.order.length : ((W.buckets && W.buckets[id] && W.buckets[id].order.length) || (W.pend && W.pend[id] && W.pend[id].tabs.length) || 0);
+function spaceSwitch(W, id, url) {
+  if (!W || W.incognito || W.win.isDestroyed()) return;
+  id = spaceOf(id) ? id : '';
+  if ((W.space || '') === id) { if (url) newTab(W, url, true); return; }
+  if (TG.host && TG.host.t && TG.host.t.W === W && W.order.includes(TG.host.t.id)) { send(W, 'toast', '화면 공유 중에는 스페이스를 바꿀 수 없어요.'); return; }
+  W.splitWant = 0; send(W, 'split-pick', null);
+  W.buckets = W.buckets || {};
+  { const b = {}; BUCKET_KEYS.forEach(k => { b[k] = W[k]; }); W.buckets[W.space || ''] = b; }
+  for (const v of [...W.shown]) { try { W.win.contentView.removeChildView(v); } catch (e) {} W.shown.delete(v); }
+  const nb = W.buckets[id]; delete W.buckets[id];
+  W.space = id; W.partition = spacePart(id);
+  setupSession(session.fromPartition(W.partition), W.partition);
+  if (nb) BUCKET_KEYS.forEach(k => { W[k] = nb[k]; });
+  else { W.order = []; W.active = 0; W.split = null; W.closed = []; W.groups = new Map(); W.gseq = 0; }
+  const sp = spaceOf(id);
+  try { W.win.setTitle(sp ? 'Paticle Finder (' + sp.name + ')' : 'Paticle Finder'); } catch (e) {}
+  if (!W.order.length) {
+    const P = W.pend && W.pend[id];
+    if (P) { delete W.pend[id]; restoreTabs(W, P); }
+    else newTab(W, url || spaceStartUrl(id), true);
+    if (P && url) newTab(W, url, true);
+  } else {
+    // 이 스페이스가 집중 스페이스면, 바꾸는 순간 막을 사이트를 막는다
+    for (const tid of W.order) { const t = W.tabs.get(tid); if (t && !t.lazy && !t.focusHeld && focusBlocked(t.url, t)) { t.focusHeld = true; t.view.webContents.loadURL(focusPage(t.url, t)).catch(() => {}); } }
+    activateTab(W, W.order.includes(W.active) ? W.active : W.order[0]);
+    if (url) newTab(W, url, true);
+  }
+  W.layout(); sendTabs(W); saveSession(); fdevApply();
+  send(W, 'toast', (sp ? sp.name : '기본') + ' 스페이스' + (sp && sp.focus ? ' · 집중 스페이스예요' : ''));
+}
+function restoreTabs(W, R) {
+  const gmap = new Map();
+  for (const g of (Array.isArray(R.groups) ? R.groups : [])) { if (!g || !g.id) continue; const gid = ++W.gseq; gmap.set(g.id, gid); W.groups.set(gid, { id: gid, name: String(g.name || '').slice(0, 40), color: GCOLORS.some(c => c.k === g.color) ? g.color : 'blue', collapsed: !!g.collapsed }); }
+  const act = Math.min(Math.max(0, R.active | 0), R.tabs.length - 1);
+  const made = R.tabs.map((x, i) => newTab(W, x.url, false, 0, { lazy: i !== act, title: x.title, pinned: !!x.pinned, group: gmap.get(x.g) || 0 }));
+  cleanGroups(W);
+  if (made[act]) activateTab(W, made[act].id);
+}
+/** 창이 닫히기 직전처럼, 지금 스페이스에 탭이 하나도 없을 때 다른 스페이스로 넘어간다 */
+function spaceFallback(W) {
+  const ids = Object.keys(W.buckets || {}).filter(k => W.buckets[k] && W.buckets[k].order.length).concat(Object.keys(W.pend || {}));
+  if (!ids.length) return false;
+  spaceSwitchEmpty(W, ids.includes('') ? '' : ids[0]);
+  return true;
+}
+function spaceSwitchEmpty(W, id) {
+  const before = W.space || '';
+  spaceSwitch(W, id);
+  if (W.buckets) delete W.buckets[before];
 }
 function spaceSet(id, patch) {
   const s = spaceOf(id); if (!s || !patch) return false;
   if (typeof patch.name === 'string') s.name = patch.name.trim().slice(0, 24) || s.name;
   if (patch.color) s.color = spaceColor(patch.color);
+  if (typeof patch.sep === 'boolean') s.sep = patch.sep;
+  if (patch.start !== undefined) s.start = spaceStartOk(patch.start);
+  if (typeof patch.focus === 'boolean' && patch.focus !== s.focus) {
+    s.focus = patch.focus;
+    for (const W of wins.values()) for (const t of W.tabs.values()) {
+      if (t.space !== id || t.lazy) continue;
+      if (s.focus && !t.focusHeld && focusBlocked(t.url, t)) { t.focusHeld = true; t.view.webContents.loadURL(focusPage(t.url, t)).catch(() => {}); }
+      else if (!s.focus && t.focusHeld && !focusBlocked(t.url, t)) { t.focusHeld = false; loadUrl(t, t.url); }
+    }
+  }
   saveDB();
-  for (const W of wins.values()) if (W.space === id) sendTabs(W);
+  for (const W of wins.values()) { if (W.space === id) { try { W.win.setTitle('Paticle Finder (' + s.name + ')'); } catch (e) {} } sendTabs(W); }
   return true;
 }
 async function spaceDel(id, parentWin) {
@@ -2454,27 +3053,41 @@ async function spaceDel(id, parentWin) {
   const opts = { type: 'warning', buttons: ['삭제', '취소'], defaultId: 1, cancelId: 1, title: '스페이스 삭제', message: `'${s.name}' 스페이스를 지울까요?`, detail: '이 스페이스의 창을 닫고, 이 스페이스에 남은 로그인·쿠키·사이트 데이터를 모두 지워요. 북마크와 방문 기록은 그대로예요.' };
   const r = await (parentWin ? dialog.showMessageBox(parentWin, opts) : dialog.showMessageBox(opts));
   if (r.response !== 0) return false;
-  for (const W of [...wins.values()]) if (W.space === id) { try { W.win.close(); } catch (e) {} }
+  const part = s.sep ? spacePart(id) : '';
+  for (const W of [...wins.values()]) {
+    if (W.buckets && W.buckets[id]) { for (const tid of W.buckets[id].order) { const t = W.tabs.get(tid); if (t) { W.tabs.delete(tid); try { t.view.webContents.close(); } catch (e) {} } } delete W.buckets[id]; }
+    if (W.pend) delete W.pend[id];
+    if (W.space === id) {
+      const others = Object.keys(W.buckets || {}).filter(k => W.buckets[k].order.length);
+      if (others.length) { const old = W.order.slice(); spaceSwitch(W, others.includes('') ? '' : others[0]); if (W.buckets) delete W.buckets[id]; for (const tid of old) { const t = W.tabs.get(tid); if (t) { W.tabs.delete(tid); try { t.view.webContents.close(); } catch (e) {} } } }
+      else { try { W.win.close(); } catch (e) {} }
+    }
+  }
   for (const a of DB.apps) if (a.space === id) a.space = '';
   DB.spaces = DB.spaces.filter(x => x.id !== id); saveDB();
-  try { const ses = session.fromPartition(spacePart(id)); await ses.clearStorageData(); await ses.clearCache(); } catch (e) {}
+  for (const W of wins.values()) sendTabs(W);
+  if (part) { try { const ses = session.fromPartition(part); await ses.clearStorageData(); await ses.clearCache(); } catch (e) {} }
   return true;
 }
 /** 그 스페이스의 창이 있으면 새 탭으로, 없으면 새 창으로 연다 */
-function spaceOpen(id, url) {
+function spaceOpen(id, url, W) {
   id = spaceOf(id) ? id : '';
-  const W = [...wins.values()].find(X => !X.incognito && (X.space || '') === id && !X.win.isDestroyed());
-  if (W) { newTab(W, url || newTabUrl(), true); if (W.win.isMinimized()) W.win.restore(); W.win.focus(); return W; }
-  return createWindow({ space: id, url: url || newTabUrl() });
+  W = W && !W.incognito ? W : ([...wins.values()].filter(X => !X.incognito && !X.win.isDestroyed()).sort((a, b) => (b.win.isFocused() ? 1 : 0) - (a.win.isFocused() ? 1 : 0))[0]);
+  if (!W) return createWindow({ space: id, url: url || spaceStartUrl(id) });
+  spaceSwitch(W, id, url);
+  if (W.win.isMinimized()) W.win.restore(); W.win.focus();
+  return W;
 }
+function spaceNewWindow(id, url) { id = spaceOf(id) ? id : ''; return createWindow({ space: id, url: url || spaceStartUrl(id) }); }
 function spaceItems(W, url) {
   const cur = W ? W.space || '' : null;
-  const go = id => () => spaceOpen(id, url);
+  const go = id => () => spaceOpen(id, url, W);
+  const all = [{ id: '', name: '기본' }].concat(DB.spaces);
   return [
-    { label: '기본 스페이스' + (cur === '' ? ' (이 창)' : ''), click: go('') },
-    ...DB.spaces.map(s => ({ label: s.name + ' · ' + ((GCOLORS.find(c => c.k === s.color) || {}).n || '') + (cur === s.id ? ' (이 창)' : ''), click: go(s.id) })),
+    ...all.map(s => ({ label: s.name + (s.focus ? ' · 집중' : '') + (s.sep ? ' · 로그인 따로' : ''), type: 'radio', checked: cur === s.id, click: go(s.id) })),
     { type: 'separator' },
-    { label: '새 스페이스 만들기', enabled: DB.spaces.length < SPACE_MAX, click: () => { const s = spaceAdd(); if (s) { spaceOpen(s.id, url); } } },
+    { label: '새 창으로 열기', submenu: all.map(s => ({ label: s.name, click: () => spaceNewWindow(s.id, url) })) },
+    { label: '새 스페이스 만들기', enabled: DB.spaces.length < SPACE_MAX, click: () => { const s = spaceAdd(); if (s) spaceOpen(s.id, url, W); } },
     { label: '스페이스 관리', click: () => { const X = W || [...wins.values()][0]; if (X) openInternal(X, 'settings'); } },
   ];
 }
@@ -2487,14 +3100,16 @@ const FOCUS_DEF = ['youtube.com', 'instagram.com', 'tiktok.com', 'x.com', 'twitt
 const FOCUS_PREFIX = 'data:text/html;charset=utf-8,%3C!--finder-focus';
 const focusOn = () => DB.focus.until > Date.now();
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; } };
-function focusBlocked(u) {
-  if (!focusOn() || !isWeb(u)) return false;
+function focusSpaceOf(t) { const x = t && t.W && !t.W.incognito ? spaceOf(t.space) : null; return x && x.focus ? x : null; }
+function focusBlocked(u, t) {
+  if (!(focusOn() || focusSpaceOf(t)) || !isWeb(u)) return false;
   const h = hostOf(u); return !!h && DB.focus.block.some(b => h === b || h.endsWith('.' + b));
 }
-function focusPage(u) {
+function focusPage(u, t) {
   const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const d = new Date(DB.focus.until), end = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const html = `<!--finder-focus--><!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>집중하는 중</title><style>body{font-family:system-ui,'Malgun Gothic',sans-serif;background:#0f1115;color:#e8eaed;display:flex;align-items:center;justify-content:center;min-height:92vh;margin:0}.b{max-width:520px;padding:28px;text-align:center}.r{width:72px;height:72px;margin:0 auto 18px;border-radius:50%;border:6px solid #3b82f6;border-right-color:transparent;transform:rotate(-45deg)}h1{font-size:24px;margin:0 0 10px}p{color:#9aa0a6;line-height:1.7;margin:0}b{color:#e8eaed}</style></head><body><div class="b"><div class="r"></div><h1>지금은 집중하는 시간이에요</h1><p><b>${esc(hostOf(u))}</b> 는 집중 모드가 끝나는 <b>${end}</b> 까지 쉬어 가요.<br>끝나면 이 탭이 원래 페이지로 돌아가요. 일찍 끝내려면 주소창 오른쪽의 집중 단추를 누르세요.</p></div></body></html>`;
+  const fs_ = !focusOn() && focusSpaceOf(t);
+  const d = new Date(DB.focus.until), end = fs_ ? null : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const html = `<!--finder-focus--><!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>집중하는 중</title><style>body{font-family:system-ui,'Malgun Gothic',sans-serif;background:#0f1115;color:#e8eaed;display:flex;align-items:center;justify-content:center;min-height:92vh;margin:0}.b{max-width:520px;padding:28px;text-align:center}.r{width:72px;height:72px;margin:0 auto 18px;border-radius:50%;border:6px solid #3b82f6;border-right-color:transparent;transform:rotate(-45deg)}h1{font-size:24px;margin:0 0 10px}p{color:#9aa0a6;line-height:1.7;margin:0}b{color:#e8eaed}</style></head><body><div class="b"><div class="r"></div>${fs_ ? `<h1>${esc(fs_.name)} 스페이스는 집중 스페이스예요</h1><p><b>${esc(hostOf(u))}</b> 는 이 스페이스에서 열지 않아요.<br>다른 스페이스로 바꾸면 열 수 있어요. 막을 사이트는 설정 → 스페이스에서 고칠 수 있어요.</p>` : `<h1>지금은 집중하는 시간이에요</h1><p><b>${esc(hostOf(u))}</b> 는 집중 모드가 끝나는 <b>${end}</b> 까지 쉬어 가요.<br>끝나면 이 탭이 원래 페이지로 돌아가요. 일찍 끝내려면 주소창 오른쪽의 집중 단추를 누르세요.</p>`}</div></body></html>`;
   return FOCUS_PREFIX + encodeURIComponent(html.slice('<!--finder-focus'.length));
 }
 let focusT = 0;
@@ -2504,12 +3119,12 @@ function focusStart(mins) {
   mins = Math.max(5, Math.min(480, Math.round(+mins || 25)));
   DB.focus.until = Date.now() + mins * 60000; DB.focus.mins = mins; saveDB();
   focusSchedule();
-  for (const W of wins.values()) for (const t of W.tabs.values()) if (!t.lazy && focusBlocked(t.url)) { t.focusHeld = true; t.view.webContents.loadURL(focusPage(t.url)).catch(() => {}); }
+  for (const W of wins.values()) for (const t of W.tabs.values()) if (!t.lazy && focusBlocked(t.url, t)) { t.focusHeld = true; t.view.webContents.loadURL(focusPage(t.url, t)).catch(() => {}); }
   focusBroadcast();
 }
 function focusStop(done) {
   DB.focus.until = 0; saveDB(); clearTimeout(focusT);
-  for (const W of wins.values()) for (const t of W.tabs.values()) if (t.focusHeld) { t.focusHeld = false; loadUrl(t, t.url); }
+  for (const W of wins.values()) for (const t of W.tabs.values()) if (t.focusHeld && !focusSpaceOf(t)) { t.focusHeld = false; loadUrl(t, t.url); }
   focusBroadcast();
   if (done) { try { if (Notification.isSupported()) new Notification({ title: '집중 시간이 끝났어요', body: '수고했어요. 막아 두었던 사이트를 다시 열 수 있어요.', icon: path.join(__dirname, 'finder-icon.png') }).show(); } catch (e) {} }
 }
@@ -2629,7 +3244,7 @@ function appOpen(id) {
   if (canShortcut() && typeof w.setAppDetails === 'function') { try { w.setAppDetails({ appId: 'com.paticle.finder.app.' + id, appIconPath: path.join(appDir(), id + '.ico'), relaunchCommand: `"${process.execPath}" --finder-app=${id}`, relaunchDisplayName: a.name }); } catch (e) {} }
   APP_WINS.set(id, w);
   const wc = w.webContents;
-  wc.on('page-title-updated', (e, title) => { e.preventDefault(); w.setTitle(title && title !== a.name ? a.name + ' — ' + title : a.name); });
+  wc.on('page-title-updated', (e, title) => { e.preventDefault(); w.setTitle(title && title !== a.name ? a.name + ': ' + title : a.name); });
   wc.on('will-navigate', (e, u) => {
     if (/^https?:/i.test(u)) { if (!sameSite(u, a.url)) { e.preventDefault(); openInBrowser(u, a.space); } }
     else if (!/^(about|data|blob):/i.test(u)) { e.preventDefault(); if (/^(mailto|tel):/i.test(u)) shell.openExternal(u).catch(() => {}); }
@@ -2806,17 +3421,56 @@ let s='';try{s=(document.body&&document.body.innerText||'').slice(0,6000)}catch(
 const lat=(s.match(/[A-Za-z]/g)||[]).length,ko=(s.match(/[\\uac00-\\ud7af]/g)||[]).length,cjk=(s.match(/[\\u3040-\\u30ff\\u4e00-\\u9fff]/g)||[]).length;
 if(/^en/.test(l))return lat>40&&ko<lat*0.05;
 return lat>300&&ko<lat*0.02&&cjk<lat*0.02&&/\\b(the|and|of|to|is|for|with)\\b/i.test(s)})()`;
+// 0.6 Aurora: 문단 단위 번역 — 같은 문단(p · li · 제목 · 표 칸 …) 안의 글 조각을 한 문장으로 이어서 번역한다.
+// 링크 · 굵게 같은 인라인 태그 때문에 문장이 끊겨 번역되던 문제를 없앤다. 번역은 문단의 첫 글 조각에 넣고, 나머지 일반 글 조각은 비운다.
+// 링크 글은 지우지 않고 남겨서 계속 누를 수 있게 한다 (문단이 거의 링크 하나뿐이면 링크 안에 번역을 넣는다).
 const TR_COLLECT = key => `(()=>{const SKIP='pre,code,kbd,samp,script,style,noscript,textarea,input,select,option,svg,math,[contenteditable=""],[contenteditable=true],[translate=no],.notranslate,[aria-hidden=true]';
-const rows=[];const w=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT);let n;const vh=innerHeight;
-while((n=w.nextNode())){const t=n.data;if(t.length<2||!/[A-Za-z]{2}/.test(t)||/[\\uac00-\\ud7af]/.test(t))continue;const el=n.parentElement;if(!el||el.closest(SKIP))continue;
+const BLOCK='p,li,h1,h2,h3,h4,h5,h6,td,th,dd,dt,blockquote,figcaption,caption,summary,label,legend,button,article,section,aside,header,footer,nav,main,div';
+const LINK='a,button,[role=button],[role=link]';
+const units=new Map(),order=[];const w=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT);let n;const vh=innerHeight;
+while((n=w.nextNode())){const t=n.data;if(!t.trim())continue;const el=n.parentElement;if(!el||el.closest(SKIP))continue;
 const lang=(el.closest('[lang]')||{}).lang||'';if(lang&&!/^en/i.test(lang)&&lang!==document.documentElement.lang)continue;
-let r=null;try{r=el.getBoundingClientRect()}catch(e){};if(r&&r.width===0&&r.height===0&&!el.offsetParent)continue;
-const top=r?r.top:1e9;rows.push({n,o:t,d:top<-200?1e6-top:top>vh?top:-1e6+top});}
+const blk=el.closest(BLOCK)||el;let u=units.get(blk);if(!u){u={b:blk,ns:[]};units.set(blk,u);order.push(u);}u.ns.push(n);}
+const rows=[];
+for(const u of order){let ns=u.ns;const full=ns.map(x=>x.data).join('');
+if(full.length<2||!/[A-Za-z]{2}/.test(full)||/[\\uac00-\\ud7af]/.test(full))continue;
+let r=null;try{r=u.b.getBoundingClientRect()}catch(e){};if(r&&r.width===0&&r.height===0&&!u.b.offsetParent)continue;
+const top=r?r.top:1e9,d=top<-200?1e6-top:top>vh?top:-1e6+top;
+const groups=full.length>1500?ns.map(x=>[x]):[ns];
+for(const g of groups){const o=g.map(x=>x.data).join(' ');if(o.trim().length<2||!/[A-Za-z]{2}/.test(o))continue;
+const inL=g.map(x=>!!(x.parentElement&&x.parentElement.closest(LINK)&&u.b.contains(x.parentElement.closest(LINK))&&x.parentElement.closest(LINK)!==u.b));
+const lch=g.reduce((s,x,i)=>s+(inL[i]?x.data.trim().length:0),0),mostly=lch>=o.trim().length*0.6;
+rows.push({ns:g,os:g.map(x=>x.data),inL,mostly,o,d});}}
 rows.sort((a,b)=>a.d-b.d);window.__ftr={key:${JSON.stringify(key)},rows};return rows.length})()`;
-const TR_READ = (key, start, n) => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return null;return s.rows.slice(${start},${start + n}).map(r=>r.o.trim())})()`;
+// 문단마다 [문단 전체, 링크 글 …] 을 돌려준다. 링크 글의 번역을 문단 번역 안에서 찾아 그 자리에 링크를 둔다
+const TR_READ = (key, start, n) => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return null;const c=x=>x.replace(/\\s+/g,' ').trim();
+return s.rows.slice(${start},${start + n}).map(r=>[c(r.o)].concat(r.mostly?[]:r.ns.map((x,k)=>r.inL[k]&&c(x.data).length>1?c(x.data):'').filter((x,k)=>r.inL[k])))})()`;
 const TR_APPLY = (key, start, texts) => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return false;const T=${JSON.stringify(texts)};
-T.forEach((t,i)=>{const r=s.rows[${start}+i];if(!r||!t||!r.n.isConnected||r.n.data!==r.o)return;r.t=r.o.match(/^\\s*/)[0]+t+r.o.match(/\\s*$/)[0];r.n.data=r.t;});return true})()`;
-const TR_RESTORE = key => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return;for(const r of s.rows)if(r.t&&r.n.isConnected&&r.n.data===r.t)r.n.data=r.o;delete window.__ftr})()`;
+T.forEach((parts,i)=>{const r=s.rows[${start}+i];if(!r||!parts||!parts[0])return;if(r.ns.some((x,k)=>!x.isConnected||x.data!==r.os[k]))return;
+const P=parts[0],N=r.ns.length,out=new Array(N).fill(null);
+const lead=(r.os[0].match(/^\\s*/)||[''])[0],trail=(r.os[N-1].match(/\\s*$/)||[''])[0];
+if(r.mostly){out[0]=P;}
+else{const links=[];r.ns.forEach((x,k)=>{if(r.inL[k])links.push(k);});
+let pos=0,prev=-1;const put=(k,t)=>{out[k]=(out[k]||'')+t;};
+const words=[];P.replace(/\\S+/g,(w,at)=>{words.push([at,at+w.length]);return w;});
+const bg=x=>{const z=x.replace(/\\s+/g,''),o=new Map();for(let q=0;q<z.length-1;q++){const g=z.slice(q,q+2);o.set(g,(o.get(g)||0)+1);}return [o,Math.max(1,z.length-1)];};
+const dice=(A,B)=>{let c=0;for(const [g,v] of A[0])c+=Math.min(v,B[0].get(g)||0);return (3*c/A[1]+c/B[1])/4;};
+const PART=/(으로|에서|에게|까지|부터|처럼|이나|으로써|을|를|이|가|은|는|에|의|와|과|로|도|만)$/;
+const find=(lt,from)=>{const L=bg(lt),nw=lt.split(/\\s+/).length;let best=null,bs=0.5;
+for(let w0=0;w0<words.length;w0++){if(words[w0][0]<from)continue;for(let w1=w0;w1<Math.min(words.length,w0+nw+2);w1++){
+let st=words[w0][0],en=words[w1][1];const seg=P.slice(st,en).replace(/[.,!?。]+$/,'');const m=seg.match(PART);const core=m&&seg.length-m[0].length>=2?seg.slice(0,seg.length-m[0].length):seg;
+const sc=dice(L,bg(core));if(sc>bs){bs=sc;best=[st,st+core.length];}}}return best;};
+r.lt=parts.slice(1);
+links.forEach((k,j)=>{const lt=String(parts[1+j]||'').replace(/[.。!]+$/,'').trim();const m=find(lt,pos);
+if(!m){out[k]=' '+r.os[k].trim()+' ';return;}const at=m[0];
+const before=P.slice(pos,at);let tg=-1;for(let q=k-1;q>prev;q--)if(!r.inL[q]){tg=q;break;}
+if(before){if(tg>=0)put(tg,before);else put(k,before);}
+put(k,P.slice(at,m[1]));pos=m[1];prev=k;});
+const rest=P.slice(pos);let tg=-1;for(let q=prev+1;q<N;q++)if(!r.inL[q]){tg=q;break;}
+if(rest){if(tg>=0)put(tg,rest);else{let q=N-1;while(q>0&&r.inL[q]&&out[q]&&out[q].trim()===r.os[q].trim())q--;put(q,rest);}}}
+r.ns.forEach((x,k)=>{let t=out[k]==null?'':out[k];if(k===0&&t)t=lead+t.replace(/^\\s+/,'');if(k===N-1)t=t.replace(/\\s+$/,'')+trail;x.data=t;});
+r.after=r.ns.map(x=>x.data);});return true})()`;
+const TR_RESTORE = key => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return;for(const r of s.rows)if(r.after)r.ns.forEach((x,k)=>{if(x.isConnected&&x.data===r.after[k])x.data=r.os[k];});delete window.__ftr})()`;
 const trJS = (t, code) => t.view.webContents.executeJavaScriptInIsolatedWorld(1052, [{ code }]);
 const trNew = () => ({ state: 'idle', n: 0, total: 0, en: false, key: '', err: '' });
 
@@ -2839,10 +3493,12 @@ async function trToggle(W, t, mode) {
     t.tr.total = total; trPush();
     const STEP = 12;
     for (let i = 0; i < total; i += STEP) {
-      const texts = await trJS(t, TR_READ(key, i, STEP));
-      if (!alive() || !texts) return;
-      const out = await trTranslate(texts, !W.incognito);
+      const groups = await trJS(t, TR_READ(key, i, STEP));
+      if (!alive() || !groups) return;
+      const flat = [].concat(...groups.map(g => g.map(x => String(x || '').slice(0, 4000))));
+      const want = flat.filter(Boolean), got = want.length ? await trTranslate(want, !W.incognito) : [];
       if (!alive()) return;
+      let p = 0; const out = groups.map(g => g.map(x => (x ? got[p++] || '' : '')));
       await trJS(t, TR_APPLY(key, i, out));
       t.tr.n = Math.min(total, i + STEP); trPush();
     }
@@ -2908,11 +3564,11 @@ const COMMANDS = [
   ['webpanel', '지금 페이지를 웹 패널로 넣기', '', (W, t) => { if (!W.incognito) webPanelAdd(W, t); }],
   ['capedit', '화면 찍고 편집', 'Ctrl+Shift+E', (W, t) => capturePageTo(W, t, 'view', 'edit')],
   ['newspace', '새 스페이스 만들기 (로그인 따로 쓰기)', '', () => { const x = spaceAdd(); if (x) spaceOpen(x.id); }],
-  ['together', '이 탭 함께 보기 시작 (화면 공유 · 함께 조작)', '', (W, t) => (TG.host ? tgMenu(W, null) : tgStart(W, t))],
-  ['tgjoin', '함께 보기 참가하기 (코드 입력)', '', W => tgOpenViewer(W)],
-  ['split', '화면 분할 2칸 (지금 탭과 다음 탭)', '', W => splitN(W, 2)],
-  ['split3', '화면 분할 3칸', '', W => splitN(W, 3)],
-  ['split4', '화면 분할 4칸', '', W => splitN(W, 4)],
+  ['together', '이 탭 화면 공유 (보기 · 같이 조작)', '', (W, t) => (TG.host ? tgMenu(W, null) : tgStart(W, t))],
+  ['tgjoin', '화면 참여 (코드 입력)', '', W => tgOpenViewer(W)],
+  ['split', '화면 분할 2칸', '', W => splitStart(W, 2)],
+  ['split3', '화면 분할 3칸', '', W => splitStart(W, 3)],
+  ['split4', '화면 분할 4칸', '', W => splitStart(W, 4)],
   ['splitoff', '화면 분할 끝내기', '', W => endSplit(W)],
   ['move-new-window', '탭을 새 창으로 옮기기', '', (W, t) => t && moveTabToNewWindow(W, t.id)],
   ['reader', '읽기 모드', 'F9', (W, t) => t && toggleReader(W, t)],
@@ -2924,9 +3580,13 @@ const COMMANDS = [
   ['print', '인쇄', 'Ctrl+P', (W, t) => t && t.view.webContents.print()],
   ['save', '다른 이름으로 페이지 저장', 'Ctrl+S', (W, t) => t && savePage(W, t)],
   ['downloads', '다운로드 목록', 'Ctrl+J', W => send(W, 'dl-open')],
-  ['history', '방문 기록', 'Ctrl+H', W => openInternal(W, 'history')],
+  ['history', '방문 기록', 'Ctrl+H', W => openInternal(W, 'library', 'history')],
   ['tasks', '작업 관리자 (메모리·CPU)', 'Shift+Esc', W => openInternal(W, 'tasks')],
-  ['bookmarks', '북마크 관리', 'Ctrl+Shift+O', W => openInternal(W, 'bookmarks')],
+  ['fdevelop', 'Paticle fDevelop: 테마, 단추, 홈 화면 꾸미기', '', () => fdevOpen()],
+  ['hide-el', '요소 숨기기: 페이지에서 마우스로 골라 숨기기', '', (W, t) => fdevPick(W, t)],
+  ['site-look', '이 사이트 모양 바꾸기: 글자 크기, 글꼴, 색', '', (W, t) => fdevFocusSite(t)],
+  ['edit-page', '페이지 글자 직접 고치기 (임시)', '', (W, t) => pageEdit(W, t)],
+  ['bookmarks', '북마크 관리', 'Ctrl+Shift+O', W => openInternal(W, 'library', 'bookmarks')],
   ['settings', '설정', 'Ctrl+,', W => openInternal(W, 'settings')],
   ['vtabs', '세로 탭 켜기 / 끄기', '', () => { DB.settings.vtabs = !DB.settings.vtabs; DB.setT = Date.now(); saveDB(); vtApplyAll(); }],
   ['qr', '휴대폰으로 보내기 (QR 코드)', '', W => send(W, 'share-open')],
@@ -2982,7 +3642,7 @@ function paletteResults(W, q, mode) {
   if (mode !== 'tabs') {
     DB.macros.forEach(m => add({ k: 'macro', id: m.id, title: '실행: ' + m.name, sub: `동작 ${m.steps.length}개${m.daily ? ' · 매일 ' + m.daily : ''}`, boost: q ? 4 : -30 }, score(q, m.name, m.start, '자동 실행 매크로')));
     DB.apps.forEach(a => add({ k: 'app', id: a.id, title: '앱 열기: ' + a.name, sub: hostOf(a.url), boost: q ? 4 : -40 }, score(q, a.name, '앱', a.url)));
-    if (!W.incognito) DB.spaces.forEach(x => add({ k: 'space', id: x.id, title: '스페이스에서 새 탭: ' + x.name, sub: '로그인을 따로 쓰는 창', boost: q ? 2 : -45 }, score(q, x.name, '스페이스')));
+    if (!W.incognito) DB.spaces.forEach(x => add({ k: 'space', id: x.id, title: '스페이스 바꾸기: ' + x.name, sub: x.focus ? '집중 스페이스' : '스페이스', boost: q ? 2 : -45 }, score(q, x.name, '스페이스')));
     DB.sessions.forEach(s => add({ k: 'sess', id: s.id, title: '세션 열기: ' + s.name, sub: s.tabs.slice(0, 2).map(t => t.title || t.url).join(', '), boost: q ? 3 : -35 }, score(q, s.name, '세션', ...s.tabs.slice(0, 20).map(t => t.title))));
   }
   if (!W.incognito && mode !== 'tabs') DB.readlist.slice(0, 300).forEach(r => add({ k: 'rl', url: r.url, title: r.title || r.url, sub: '읽기 목록' + (r.read ? ' · 읽음' : ''), boost: q ? -2 : (r.read ? -45 : -25) }, score(q, r.title, r.url, '읽기 목록')));
@@ -3000,6 +3660,13 @@ function paletteResults(W, q, mode) {
   return out.slice(0, q ? 40 : 60).map(({ s, boost, ...x }) => x);
 }
 ipcMain.handle('finder:palette', (e, q, mode) => { const W = winOf(e); return W ? paletteResults(W, q, mode) : []; });
+ipcMain.on('finder:fdev-link', (e, i) => {   // 툴바에 단 내 링크 단추 (스타일에 적힌 주소만 연다)
+  const W = winOf(e), p = W && fdevFor(W), l = p && (p.toolbar.links || [])[i | 0];
+  if (l && isWeb(l.url)) newTab(W, l.url, true);
+});
+ipcMain.on('finder:tour-done', () => { if (DB.tour !== TOUR_V) { DB.tour = TOUR_V; saveDB(); } });
+ipcMain.on('finder:page-menu', (e, pos) => { const W = winOf(e); if (W) pageMenu(W, pos); });
+ipcMain.on('finder:split-add', (e, d) => { const W = winOf(e); if (W) splitAdd(W, d); });
 ipcMain.on('finder:tr', (e, d) => {
   const W = winOf(e); if (!W || !d) return; const t = W.tabs.get(W.active);
   if (d.act === 'run') trToggle(W, t);
@@ -3011,6 +3678,21 @@ intHandle('tr-model-get', async () => { try { await trDownload(); return { ok: t
 intHandle('tr-model-del', () => { trStop(); try { fs.rmSync(trModelDir(), { recursive: true, force: true }); } catch (e) {} return true; });
 intHandle('tr-never-del', (T, h) => { h = String(h || ''); if (DB.site[h]) siteSet(h, { notr: false }); trPush(); return true; });
 intHandle('tr-auto', (T, on) => { DB.settings.trAuto = !!on; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); return true; });
+ipcMain.on('finder:space-go', (e, d) => {
+  const W = winOf(e); if (!W || W.incognito || !d || typeof d !== 'object') return;
+  if (d.manage) { openInternal(W, 'settings', 'spaces'); return; }
+  if (d.create || Number.isInteger(d.preset)) {
+    const p = Number.isInteger(d.preset) && SPACE_PRESETS[d.preset];
+    const x = p ? spaceAdd(p.name, p.color, p) : spaceAdd();
+    if (!x) { send(W, 'toast', '스페이스는 ' + SPACE_MAX + '개까지 만들 수 있어요.'); return; }
+    spaceSwitch(W, x.id);
+    if (!p) openInternal(W, 'settings', 'spaces');
+    return;
+  }
+  const id = String(d.id || '');
+  if (id && !spaceOf(id)) return;
+  if (d.win) spaceNewWindow(id); else spaceSwitch(W, id);
+});
 ipcMain.on('finder:space-menu', (e, pos) => { const W = winOf(e); if (W && !W.incognito) spaceMenu(W, pos); });
 ipcMain.on('finder:focus-menu', (e, pos) => { const W = winOf(e); if (W) focusMenu(W, pos); });
 intHandle('b3-state', () => ({
@@ -3021,9 +3703,9 @@ intHandle('b3-state', () => ({
   apps: DB.apps.map(a => ({ id: a.id, name: a.name, url: a.url, icon: a.icon, space: (spaceOf(a.space) || {}).name || '' })), shortcuts: canShortcut(),
 }));
 intHandle('space-add', () => { const x = spaceAdd(); return x ? { ...x } : null; });
-intHandle('space-set', (T, id, patch) => spaceSet(String(id), patch && typeof patch === 'object' ? { name: patch.name, color: patch.color } : null));
+intHandle('space-set', (T, id, patch) => spaceSet(String(id), patch && typeof patch === 'object' ? { name: patch.name, color: patch.color, sep: typeof patch.sep === 'boolean' ? patch.sep : undefined, focus: typeof patch.focus === 'boolean' ? patch.focus : undefined, start: patch.start } : null));
 intHandle('space-del', (T, id) => spaceDel(String(id), T.W && T.W.win));
-intHandle('space-open', (T, id) => { spaceOpen(String(id)); return true; });
+intHandle('space-open', (T, id) => { spaceOpen(String(id), null, T.W); return true; });
 intHandle('focus-set', (T, list) => { if (Array.isArray(list)) { DB.focus.block = [...new Set(list.map(h => hostOf('https://' + String(h).trim().replace(/^https?:\/\//i, ''))).filter(h => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(h)))].slice(0, 200); saveDB(); } return DB.focus.block.slice(); });
 intHandle('focus-start', (T, m) => { focusStart(m); return DB.focus.until; });
 intHandle('focus-stop', () => { focusStop(false); return true; });
@@ -3058,7 +3740,7 @@ ipcMain.on('finder:palette-go', (e, it) => {
   else if (it.k === 'rl') { if (isWeb(it.url)) { rlMark(it.url, true); if (cur && /^finder:\/\/newtab/i.test(cur.url)) loadUrl(cur, it.url); else newTab(W, it.url, true); } }
   else if (it.k === 'sess') sessionOpen(String(it.id));
   else if (it.k === 'app') appOpen(String(it.id));
-  else if (it.k === 'space') { if (!W.incognito) spaceOpen(String(it.id)); }
+  else if (it.k === 'space') { if (!W.incognito) spaceOpen(String(it.id), null, W); }
   else if (it.k === 'drawer') { const i = DB.drawer.findIndex(x => x.url === it.url); if (i >= 0 && isWeb(it.url)) { DB.drawer.splice(i, 1); saveDB(); newTab(W, it.url, true); } }
   else if (it.k === 'bm' || it.k === 'hist') { if (isWeb(it.url)) { if (cur && /^finder:\/\/newtab/i.test(cur.url)) loadUrl(cur, it.url); else newTab(W, it.url, true); } }
   else if (it.k === 'cmd') { const c = COMMANDS.find(x => x[0] === it.id); if (c) { try { c[3](W, cur); } catch (x) {} } }
@@ -3118,6 +3800,13 @@ function syncMerge(R) {
   if ((+R.adT || 0) > (DB.ad.t || 0) && Array.isArray(R.adAllow)) { DB.ad.allow = R.adAllow.filter(x => typeof x === 'string' && x.length <= 253).slice(0, 500); DB.ad.t = +R.adT; }
 }
 const PATICLE = 'https://paticle.com';
+/* fDevelop: paticle.com 검색 결과 화면에 스타일 값을 건넨다 (값만, 코드 아님). 이 탭이 있는 창의 스타일을 쓴다 */
+function fdevSearchFor(W) {
+  const p = fdevResolve(fdevFor(W)); if (!p) return null;
+  const base = p.theme.mode === 'dark' || (p.theme.mode === 'auto' && darkNow()) ? FDEV_DARK : FDEV_LIGHT;
+  return { ...p.search, colors: { ...base, ...p.theme.colors }, radius: p.theme.radius, font: p.theme.font };
+}
+ipcMain.handle('fs:fdev-search', e => { if (!fromPaticle(e)) return null; const T = tabByWc(e.sender); return T ? fdevSearchFor(T.W) : null; });
 const fromPaticle = e => { try { const f = e.senderFrame; return !!f && f === e.sender.mainFrame && new URL(f.url).origin === PATICLE; } catch (x) { return false; } };
 const SYNC = { view: null, timer: 0, soonT: 0, busy: false, killT: 0 };
 ipcMain.handle('fs:state', e => fromPaticle(e) && DB.sync.on ? { enabled: true, last: DB.sync.last || 0 } : { enabled: false });
@@ -3212,7 +3901,7 @@ const short = s => { s = String(s || ''); return s.length > 48 ? s.slice(0, 47) 
 /* ---------------- 겉 화면(ui.html)에서 오는 요청 ---------------- */
 const winOf = e => { for (const W of wins.values()) if (W.ui.webContents === e.sender || (W.vt && W.vt.webContents === e.sender)) return W; return null; };
 const tabOf = (W, id) => W && W.tabs.get(+id || W.active);
-ipcMain.on('finder:navigate', (e, { id, input }) => { const W = winOf(e), t = tabOf(W, id); if (t) { loadUrl(t, toUrl(input)); t.view.webContents.focus(); } });
+ipcMain.on('finder:navigate', (e, { id, input, raw }) => { const W = winOf(e), t = tabOf(W, id); if (t) { loadUrl(t, (!raw && fdevKeyword(W, input)) || toUrl(input)); t.view.webContents.focus(); } });
 ipcMain.on('finder:back', e => { const W = winOf(e), t = tabOf(W); if (t && t.view.webContents.navigationHistory.canGoBack()) t.view.webContents.navigationHistory.goBack(); });
 ipcMain.on('finder:forward', e => { const W = winOf(e), t = tabOf(W); if (t && t.view.webContents.navigationHistory.canGoForward()) t.view.webContents.navigationHistory.goForward(); });
 ipcMain.on('finder:reload', (e, hard) => { const W = winOf(e), t = tabOf(W); if (!t) return; if (t.crashed || t.error) loadUrl(t, t.url); else if (hard) t.view.webContents.reloadIgnoringCache(); else t.view.webContents.reload(); });
@@ -3230,53 +3919,64 @@ ipcMain.on('finder:menu', (e, pos) => {
   const W = winOf(e); if (!W) return;
   const t = tabOf(W), wc = t && t.view.webContents, z = wc ? Math.round(wc.getZoomFactor() * 100) : 100;
   const zoom = v => { if (t) zoomBy(W, t, v); };
+  const mark = (t && isWeb(t.url) && !W.incognito ? [{ label: isBookmarked(t.url) ? '이 페이지 북마크 빼기' : '이 페이지 북마크하기', accelerator: 'CmdOrCtrl+D', click: () => toggleBookmark(W, t) }, { type: 'separator' }] : []);
+  // 0.6 Aurora: 자주 쓰는 것만 맨 위에 두고, 나머지는 '도구' · '도움말' 안으로 모았다
   Menu.buildFromTemplate([
     { label: '새 탭', accelerator: 'CmdOrCtrl+T', click: () => newTab(W, newTabUrl(), true) },
-    { label: '새 창', accelerator: 'CmdOrCtrl+N', click: () => createWindow() },
+    { label: '새 창', accelerator: 'CmdOrCtrl+N', click: () => createWindow({ space: W.space }) },
     { label: '새 시크릿 창', accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow({ incognito: true }) },
     { label: '닫은 탭 다시 열기', accelerator: 'CmdOrCtrl+Shift+T', enabled: W.closed.length > 0, click: () => reopenTab(W) },
     { type: 'separator' },
-    { label: '북마크', submenu: (t && isWeb(t.url) && !W.incognito ? [{ label: isBookmarked(t.url) ? '이 페이지 북마크 빼기' : '이 페이지 북마크하기', accelerator: 'CmdOrCtrl+D', click: () => toggleBookmark(W, t) }, { type: 'separator' }] : [])
-        .concat(DB.bookmarks.length ? DB.bookmarks.slice(0, 40).map(b => ({ label: short(b.title || b.url), click: () => newTab(W, b.url, true) })) : [{ label: '북마크가 없어요', enabled: false }]) },
-    { label: '북마크 관리', accelerator: 'CmdOrCtrl+Shift+O', click: () => openInternal(W, 'bookmarks') },
-    { label: '방문 기록', accelerator: 'CmdOrCtrl+H', enabled: !W.incognito, click: () => openInternal(W, 'history') },
-    { label: '최근 방문', enabled: !W.incognito, submenu: (DB.history.length ? DB.history.slice(0, 25).map(h => ({ label: short(h.title || h.url), click: () => newTab(W, h.url, true) })) : [{ label: '방문 기록이 없어요', enabled: false }])
-        .concat([{ type: 'separator' }, { label: '방문 기록 모두 지우기', enabled: DB.history.length > 0, click: () => { DB.history = []; DB.icons = {}; saveDB(); send(W, 'toast', '방문 기록을 지웠어요.'); } }]) },
+    { label: '북마크', submenu: mark.concat(DB.bookmarks.length ? DB.bookmarks.slice(0, 40).map(b => ({ label: short(b.title || b.url), click: () => newTab(W, b.url, true) })) : [{ label: '북마크가 없어요', enabled: false }])
+        .concat([{ type: 'separator' }, { label: '보관함에서 정리하기', click: () => openInternal(W, 'library', 'bookmarks') }]) },
+    { label: '방문 기록', enabled: !W.incognito, submenu: (DB.history.length ? DB.history.slice(0, 20).map(h => ({ label: short(h.title || h.url), click: () => newTab(W, h.url, true) })) : [{ label: '방문 기록이 없어요', enabled: false }])
+        .concat([{ type: 'separator' }, { label: '방문 기록 전체 보기', accelerator: 'CmdOrCtrl+H', click: () => openInternal(W, 'library', 'history') }, { label: '인터넷 사용 기록 삭제', click: () => clearData(W) }]) },
+    { label: '다운로드', accelerator: 'CmdOrCtrl+J', click: () => send(W, 'dl-open') },
+    { label: '보관함 (북마크 · 읽기 목록 · 형광펜 · 기록 · 다운로드)', accelerator: 'CmdOrCtrl+Shift+O', click: () => openInternal(W, 'library', 'bookmarks') },
     { type: 'separator' },
     { label: `확대/축소 (${z}%)`, submenu: [{ label: '확대', accelerator: 'CmdOrCtrl+=', click: () => zoom(0.1) }, { label: '축소', accelerator: 'CmdOrCtrl+-', click: () => zoom(-0.1) }, { label: '원래 크기', accelerator: 'CmdOrCtrl+0', click: () => zoom(0) }] },
     { label: '페이지에서 찾기', accelerator: 'CmdOrCtrl+F', click: () => { send(W, 'find-open'); W.ui.webContents.focus(); } },
     { label: '인쇄', accelerator: 'CmdOrCtrl+P', click: () => wc && wc.print() },
     { label: '다른 이름으로 페이지 저장', accelerator: 'CmdOrCtrl+S', click: () => t && savePage(W, t) },
-    captureMenu(W, t),
     { type: 'separator' },
-    { label: '다운로드', accelerator: 'CmdOrCtrl+J', click: () => send(W, 'dl-open') },
-    { label: '광고·추적 차단', type: 'checkbox', checked: DB.ad.on, click: () => adToggleAll(W) },
-    { label: '인터넷 사용 기록 삭제', enabled: !W.incognito, click: () => clearData(W) },
-    { type: 'separator' },
-    { label: '도구함 (페이지 감시 · 동작 기록 · 세션)', click: () => openInternal(W, 'tools') },
-    t && t.rec ? { label: '동작 기록 끝내고 저장', click: () => recStop(W, t) } : { label: '동작 기록 시작 (매크로)', enabled: !!(t && isWeb(t.url) && !W.incognito), click: () => recStart(W, t) },
-    { label: '세로 탭', type: 'checkbox', checked: !!DB.settings.vtabs, click: () => { DB.settings.vtabs = !DB.settings.vtabs; DB.setT = Date.now(); saveDB(); vtApplyAll(); } },
-    { label: '읽기 모드', accelerator: 'F9', enabled: !!(t && (isWeb(t.url) || t.readerOn)), click: () => toggleReader(W, t) },
+    { label: '화면 분할', submenu: splitMenu(W) },
     { label: '사이드바 (Paticle · 웹 패널)', accelerator: 'CmdOrCtrl+Shift+B', enabled: !W.incognito, click: () => (W.side && W.side.open ? closeSide(W) : openSide(W, 'home')) },
-    { label: '화면 분할', enabled: W.order.length > 1, submenu: splitMenu(W) },
-    { type: 'separator' },
+    { label: '세로 탭', type: 'checkbox', checked: !!DB.settings.vtabs, click: () => { DB.settings.vtabs = !DB.settings.vtabs; DB.setT = Date.now(); saveDB(); vtApplyAll(); } },
     { label: '스페이스', enabled: !W.incognito, submenu: spaceItems(W, null) },
-    { label: focusOn() ? '집중 모드 (켜짐)' : '집중 모드', submenu: [{ label: focusOn() ? '집중 모드 단추 메뉴 열기' : '25분 집중하기', click: () => (focusOn() ? focusMenu(W, pos) : focusStart(25)) }, { label: '50분 집중하기', enabled: !focusOn(), click: () => focusStart(50) }, { label: '막을 사이트 고치기', click: () => openInternal(W, 'settings') }] },
-    { label: '모든 사이트 어둡게', type: 'checkbox', checked: !!DB.settings.darkSites, click: () => darkToggle(!DB.settings.darkSites) },
-    { label: '페이지 번역', submenu: [
-      { label: t && t.tr && (t.tr.state === 'done' || t.tr.state === 'busy') ? '원문 보기' : '이 페이지 한국어로 번역', enabled: !!(t && isWeb(t.url)), click: () => trToggle(W, t) },
-      { label: '영어 페이지는 항상 번역', type: 'checkbox', checked: !!DB.settings.trAuto, click: () => { DB.settings.trAuto = !DB.settings.trAuto; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); } },
-      { label: '번역 설정', click: () => openInternal(W, 'settings') },
-    ] },
-    { label: '설치한 앱', submenu: appsItems(W, t) },
-    { label: '함께 보기', enabled: !W.incognito, submenu: TG.host ? [{ label: '함께 보기 관리 (코드 ' + TG.host.code + ')', click: () => tgMenu(W, pos) }, { label: '함께 보기 끝내기', click: () => tgEnd('stop') }]
-      : [{ label: '이 탭 함께 보기 시작', enabled: !!(t && isWeb(t.url)) && !TG.guest, click: () => tgStart(W, t) }, { label: '코드로 참가하기', click: () => tgOpenViewer(W) }] },
     { type: 'separator' },
+    { label: '도구', submenu: [
+      captureMenu(W, t),
+      { label: '화면 공유', enabled: !W.incognito, submenu: TG.host ? [{ label: '화면 공유 관리 (코드 ' + TG.host.code + ')', click: () => tgMenu(W, pos) }, { label: '화면 공유 끝내기', click: () => tgEnd('stop') }]
+        : [{ label: '이 탭 화면 공유', enabled: !!(t && isWeb(t.url)) && !TG.guest, click: () => tgStart(W, t) }, { label: '화면 참여 (코드 입력)', click: () => tgOpenViewer(W) }] },
+      { label: '페이지 번역', submenu: [
+        { label: t && t.tr && (t.tr.state === 'done' || t.tr.state === 'busy') ? '원문 보기' : '이 페이지 한국어로 번역', enabled: !!(t && isWeb(t.url)), click: () => trToggle(W, t) },
+        { label: '영어 페이지는 항상 번역', type: 'checkbox', checked: !!DB.settings.trAuto, click: () => { DB.settings.trAuto = !DB.settings.trAuto; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); } },
+      ] },
+      { label: focusOn() ? '집중 모드 (켜짐)' : '집중 모드', submenu: [{ label: focusOn() ? '남은 시간 · 끝내기' : '25분 집중하기', click: () => (focusOn() ? focusMenu(W, pos) : focusStart(25)) }, { label: '50분 집중하기', enabled: !focusOn(), click: () => focusStart(50) }, { label: '막을 사이트 고치기', click: () => openInternal(W, 'settings') }] },
+      { label: '모든 사이트 어둡게', type: 'checkbox', checked: !!DB.settings.darkSites, click: () => darkToggle(!DB.settings.darkSites) },
+      { label: '설치한 앱', submenu: appsItems(W, t) },
+      { type: 'separator' },
+      { label: '도구함 (페이지 감시 · 동작 기록 · 세션)', click: () => openInternal(W, 'tools') },
+      t && t.rec ? { label: '동작 기록 끝내고 저장', click: () => recStop(W, t) } : { label: '동작 기록 시작 (매크로)', enabled: !!(t && isWeb(t.url) && !W.incognito), click: () => recStart(W, t) },
+      { label: '작업 관리자', accelerator: 'Shift+Esc', click: () => openInternal(W, 'tasks') },
+      { type: 'separator' },
+      { label: '광고·추적 차단', type: 'checkbox', checked: DB.ad.on, click: () => adToggleAll(W) },
+      { label: '개발자 도구', accelerator: 'F12', click: () => wc && wc.toggleDevTools() },
+    ] },
+    { type: 'separator' },
+    { label: 'Paticle fDevelop', submenu: [
+      { label: 'fDevelop 열기', click: () => fdevOpen() },
+      { type: 'separator' },
+      { label: '스타일 끄기 (기본 모습)', type: 'radio', checked: !DB.fdev.active, click: () => fdevActivate('') },
+      ...DB.fdev.packs.slice(0, 20).map(p => ({ label: p.name, type: 'radio', checked: DB.fdev.active === p.id, click: () => fdevActivate(p.id) })),
+    ] },
     { label: '설정', accelerator: 'CmdOrCtrl+,', click: () => openInternal(W, 'settings') },
-    { label: '개발자 도구', accelerator: 'F12', click: () => wc && wc.toggleDevTools() },
-    { label: UPD.state === 'ready' ? '업데이트하고 다시 시작 (' + UPD.version + ')' : '업데이트 확인', click: () => UPD.state === 'ready' ? installUpdate() : checkUpdatesNow(W) },
-    { label: '업데이트 기록 보기', click: () => shell.openPath(path.join(app.getPath('userData'), 'update-log.txt')).then(r => { if (r) send(W, 'toast', '아직 업데이트 기록이 없어요.'); }) },
-    { label: 'Paticle Finder 정보', click: () => dialog.showMessageBox(W.win, { type: 'info', title: 'Paticle Finder', message: 'Paticle Finder ' + app.getVersion(), detail: 'Breaks Ideas Corp.\n크롬 엔진 ' + process.versions.chrome + ' · Electron ' + process.versions.electron, buttons: ['확인'] }) },
+    { label: UPD.state === 'ready' ? '업데이트하고 다시 시작 (' + UPD.version + ')' : '도움말 · 업데이트', ...(UPD.state === 'ready' ? { click: () => installUpdate() } : { submenu: [
+      { label: '업데이트 확인', click: () => checkUpdatesNow(W) },
+      { label: '새 기능 둘러보기', click: () => send(W, 'tour') },
+      { label: '업데이트 기록 보기', click: () => shell.openPath(path.join(app.getPath('userData'), 'update-log.txt')).then(r => { if (r) send(W, 'toast', '아직 업데이트 기록이 없어요.'); }) },
+      { label: 'Paticle Finder 정보', click: () => dialog.showMessageBox(W.win, { type: 'info', title: 'Paticle Finder', message: 'Paticle Finder ' + app.getVersion() + ' Aurora', detail: 'Breaks Ideas Corp.\n크롬 엔진 ' + process.versions.chrome + ' · Electron ' + process.versions.electron, buttons: ['확인'] }) },
+    ] }) },
   ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || TOP) });
 });
 ipcMain.on('finder:install-update', () => installUpdate());
@@ -3290,7 +3990,7 @@ ipcMain.on('finder:site-clear', async (e, origin) => {
   delete DB.perms[origin]; saveDB();
   send(W, 'toast', '사이트 데이터를 지웠어요.'); const t = W.tabs.get(W.active); if (t) t.view.webContents.reload();
 });
-ipcMain.on('finder:open-internal', (e, name) => { const W = winOf(e); if (W && /^(settings|history|bookmarks|tasks|tools)$/.test(name)) openInternal(W, name); });
+ipcMain.on('finder:open-internal', (e, name) => { const W = winOf(e); if (!W) return; if (/^(history|bookmarks|readlist|highlights|downloads)$/.test(name)) openInternal(W, 'library', name); else if (/^(settings|library|tasks|tools)$/.test(name)) openInternal(W, name); });
 ipcMain.on('finder:reader', e => { const W = winOf(e); if (W) toggleReader(W, W.tabs.get(W.active)); });
 ipcMain.on('finder:side', (e, pos) => { const W = winOf(e); if (W) sideMenu(W, pos); });
 // 주소창 오른쪽 클릭 메뉴
@@ -3398,7 +4098,7 @@ app.on('second-instance', (_e, argv) => {
   else createWindow({ url });
 });
 let tgQuitting = false;
-app.on('before-quit', e => {   // 함께 보기 중이면 끝났다고(나간다고) 알리고 나서 끈다
+app.on('before-quit', e => {   // 화면 공유 중이면 끝났다고(나간다고) 알리고 나서 끈다
   if (tgQuitting || (!TG.host && !TG.guest)) return;
   e.preventDefault(); tgQuitting = true;
   const jobs = []; if (TG.host) jobs.push(tgEnd('stop')); if (TG.guest) { const G = TG.guest; TG.guest = null; jobs.push(tgSend(G.id, { k: 'leave', to: 'host', pid: G.pid })); }

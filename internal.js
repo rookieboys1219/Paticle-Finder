@@ -32,6 +32,7 @@ async function settingsPage() {
   V.innerHTML = `
   <h2>테마</h2>
   <div class="card">
+    <div class="row"><span class="tx"><b>Paticle fDevelop 으로 내 브라우저 만들기</b><small>코드 없이 색 · 탭 모양 · 단추 배치 · 홈 화면을 바꾸고, 스타일을 파일로 나눠 써요.</small></span><button class="btn pri" id="fdevopen">fDevelop 열기</button></div>
     <label class="opt"><input type="radio" name="theme" value="system" ${S.theme !== 'light' && S.theme !== 'dark' ? 'checked' : ''}><span class="tx"><b>Windows 설정 따라가기</b><small>Windows가 어두운 모드면 Finder도 어둡게</small></span></label>
     <label class="opt"><input type="radio" name="theme" value="light" ${S.theme === 'light' ? 'checked' : ''}><span class="tx"><b>밝게</b></span></label>
     <label class="opt"><input type="radio" name="theme" value="dark" ${S.theme === 'dark' ? 'checked' : ''}><span class="tx"><b>어둡게</b></span></label>
@@ -61,7 +62,7 @@ async function settingsPage() {
   <h2>탭</h2>
   <div class="card">
     <div class="row"><span class="tx"><b>세로 탭</b><small>탭을 창 왼쪽에 세로로 늘어놓아요. 탭이 많을 때 제목을 읽기 쉬워요.</small></span>${sw('vtabs', S.vtabs)}</div>
-    <div class="row"><span class="tx"><b>마우스 제스처</b><small>오른쪽 단추를 누른 채 긋기 — ← 뒤로 · → 앞으로 · ↑ 새 탭 · ↑↓ 새로고침 · ↓→ 탭 닫기 · ←↑ 닫은 탭 다시 열기 · ↓ 맨 아래 · ↓↑ 맨 위</small></span>${sw('gestures', S.gestures !== false)}</div>
+    <div class="row"><span class="tx"><b>마우스 제스처</b><small>오른쪽 단추를 누른 채 그어요. ← 뒤로 · → 앞으로 · ↑ 새 탭 · ↑↓ 새로고침 · ↓→ 탭 닫기 · ←↑ 닫은 탭 다시 열기 · ↓ 맨 아래 · ↓↑ 맨 위</small></span>${sw('gestures', S.gestures !== false)}</div>
     <div class="row"><span class="tx"><b>오래 안 본 탭을 탭 서랍에 넣기</b><small>며칠 동안 안 본 탭을 닫고 탭 서랍(새 탭 화면)에 보관해요. 고정 탭과 소리 나는 탭은 빼요.</small></span>
       <select id="drawerdays">${[[0, '끄기'], [1, '1일'], [3, '3일'], [7, '7일'], [14, '14일']].map(([v, n]) => `<option value="${v}" ${+S.drawerDays === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
   </div>
@@ -91,7 +92,7 @@ async function settingsPage() {
   <h2>광고 · 추적 차단</h2>
   <div class="card">
     <div class="row"><span class="tx"><b>광고와 추적 막기</b><small>${st.ad.ready ? 'EasyList · EasyPrivacy 목록으로 광고와 추적 요청을 막아요.' : '차단 목록을 아직 받지 못했어요. 인터넷에 연결되면 자동으로 받아요.'}</small></span>${sw('adon', st.ad.on)}</div>
-    <div class="row"><span class="tx"><b>한국 사이트 광고 목록 함께 쓰기</b><small>YousList — 네이버 · 다음 · 커뮤니티 같은 한국 사이트 광고를 더 막아요.</small></span>${sw('adkr', S.adKr)}</div>
+    <div class="row"><span class="tx"><b>한국 사이트 광고 목록 함께 쓰기</b><small>YousList 목록으로 네이버, 다음, 커뮤니티 같은 한국 사이트 광고를 더 막아요.</small></span>${sw('adkr', S.adKr)}</div>
     <div class="row"><span class="tx"><b>쿠키 동의 창 숨기기</b><small>사이트마다 뜨는 '쿠키를 허용할까요?' 배너를 숨겨요 (EasyList Cookie). 동의 버튼을 대신 누르지는 않아요.</small></span>${sw('adcookie', S.adCookie !== false)}</div>
     <div class="row"><span class="tx"><b>차단 목록 새로 받기</b><small>목록은 7일마다 자동으로 새로 받아요.</small></span><button class="btn" id="adref">지금 받기</button></div>
   </div>
@@ -119,6 +120,7 @@ async function settingsPage() {
 
   <h2>정보</h2>
   <div class="card"><div class="row"><span class="tx"><b>Paticle Finder ${esc(st.version)}</b><small>${st.startMs ? `이번에 켜는 데 ${(st.startMs / 1000).toFixed(1)}초 걸렸어요 · ` : ''}${st.update.packaged ? '새 버전이 나오면 자동으로 받아요.' : '개발용 실행(npm start)에서는 업데이트를 확인하지 않아요.'}</small></span><button class="btn" id="upd">업데이트 확인</button></div></div>`;
+  { const b = document.getElementById('fdevopen'); if (b) b.addEventListener('click', () => call('fdev-open')); }
 
   const set = (k, v) => call('set', k, v).then(() => toast('저장했어요.'));
   V.querySelectorAll('input[name=newtab]').forEach(r => r.addEventListener('change', () => set('newtab', r.value)));
@@ -158,7 +160,7 @@ async function drawPasswords() {
   let html = '';
   if (!d.available) html += '<div class="row"><span class="tx"><small>이 PC에서는 비밀번호를 안전하게 잠글 수 없어서 저장하지 않아요.</small></span></div>';
   const weakN = d.list.filter(p => p.weak).length, reuseN = d.list.filter(p => p.reused).length;
-  if (d.list.length) html += `<div class="row"><span class="tx"><b>비밀번호 점검</b><small>${weakN || reuseN ? `${weakN ? `약한 비밀번호 ${weakN}개` : ''}${weakN && reuseN ? ' · ' : ''}${reuseN ? `다른 사이트와 같은 비밀번호 ${reuseN}개` : ''} — 그 사이트에서 비밀번호를 바꾸는 게 좋아요. 새 비밀번호 칸을 누르면 Finder 가 안전한 비밀번호를 만들어 줘요.` : '약하거나 겹치는 비밀번호가 없어요.'}</small></span><span class="badge ${weakN || reuseN ? 'warn' : 'ok'}">${weakN || reuseN ? '확인 필요' : '안전'}</span></div>`;
+  if (d.list.length) html += `<div class="row"><span class="tx"><b>비밀번호 점검</b><small>${weakN || reuseN ? `${weakN ? `약한 비밀번호 ${weakN}개` : ''}${weakN && reuseN ? ' · ' : ''}${reuseN ? `다른 사이트와 같은 비밀번호 ${reuseN}개` : ''}. 그 사이트에서 비밀번호를 바꾸는 게 좋아요. 새 비밀번호 칸을 누르면 Finder 가 안전한 비밀번호를 만들어 줘요.` : '약하거나 겹치는 비밀번호가 없어요.'}</small></span><span class="badge ${weakN || reuseN ? 'warn' : 'ok'}">${weakN || reuseN ? '확인 필요' : '안전'}</span></div>`;
   html += d.list.length ? d.list.map(p => `<div class="row"><span class="lt">${esc(letter(p.origin))}</span><span class="tx"><b>${esc(host(p.origin))}${p.weak ? ' <span class="badge warn">약함</span>' : ''}${p.reused ? ` <span class="badge warn">${p.reused}곳과 같음</span>` : ''}</b><small>${esc(p.username || '(아이디 없음)')} · <span class="pwv" data-v="${esc(p.id)}">••••••••</span></small></span>
       <button class="btn" data-pwshow="${esc(p.id)}">보기</button><button class="ibtn danger" data-pwdel="${esc(p.id)}" title="삭제">${IC.trash}</button></div>`).join('')
     : '<div class="row"><span class="tx"><small>저장된 비밀번호가 없어요. 로그인할 때 저장할지 물어봐요.</small></span></div>';
@@ -222,6 +224,7 @@ async function newtabPage() {
   $('#rls').innerHTML = rl.map(x => `<li><a href="#" data-rlopen="${esc(x.url)}" title="${esc(x.url)}"><b>${esc(x.title)}</b><small>${esc(host(x.url))} · ${esc(new Date(x.added || x.ts).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' }))}</small></a><button class="tx" data-rlread="${esc(x.url)}" title="읽음으로 표시">${IC.check || '✓'}</button><button class="tx" data-rlrm="${esc(x.url)}" title="목록에서 빼기">${IC.x}</button></li>`).join('');
   $('#rl-h').hidden = !rl.length; $('#rl-h').textContent = `읽기 목록 · 안 읽은 글 ${RL.filter(x => !x.read).length}개`;
   ntLook(N);
+  fdHomeApply(await call('fdev-home').catch(() => null), d, N, RL);
 }
 let NTS = null, clockT = 0;
 function ntLook(N) {
@@ -313,9 +316,11 @@ async function historyPage(keep) {
   $('#list').innerHTML = html;
 }
 function historyWire() {
-  V.addEventListener('input', e => { if (e.target.id === 'q') { HQ = e.target.value; HLIM = 300; clearTimeout(historyWire.t); historyWire.t = setTimeout(() => historyPage(true), 200); } });
-  V.addEventListener('change', e => { const c = e.target.closest('.ck'); if (!c) return; c.checked ? HSEL.add(c.dataset.k) : HSEL.delete(c.dataset.k); historyPage(true); });
+  const mine = () => PAGE !== 'library' || LIB === 'history';
+  V.addEventListener('input', e => { if (!mine()) return; if (e.target.id === 'q') { HQ = e.target.value; HLIM = 300; clearTimeout(historyWire.t); historyWire.t = setTimeout(() => historyPage(true), 200); } });
+  V.addEventListener('change', e => { if (!mine()) return; const c = e.target.closest('.ck'); if (!c) return; c.checked ? HSEL.add(c.dataset.k) : HSEL.delete(c.dataset.k); historyPage(true); });
   V.addEventListener('click', async e => {
+    if (!mine()) return;
     const o = e.target.closest('[data-open]'); if (o) { call('open', o.dataset.open, e.ctrlKey || e.button === 1); return; }
     const n = e.target.closest('[data-new]'); if (n) { call('open', n.dataset.new, true); return; }
     const d = e.target.closest('[data-del]'); if (d) { await call('history-delete', [d.dataset.del]); HSEL.delete(d.dataset.del); historyPage(true); return; }
@@ -344,9 +349,11 @@ async function bookmarksPage(keep) {
 }
 function bookmarksWire() {
   const save = () => { const et = $('#etitle'); if (!et) return; call('bookmark-save', et.dataset.url, et.value).then(() => { EDIT = ''; bookmarksPage(true); toast('이름을 바꿨어요.'); }); };
-  V.addEventListener('input', e => { if (e.target.id === 'q') { BQ = e.target.value; bookmarksPage(true); } });
-  V.addEventListener('keydown', e => { if (e.target.id === 'etitle') { if (e.key === 'Enter') save(); if (e.key === 'Escape') { EDIT = ''; bookmarksPage(true); } } });
+  const mine = () => PAGE !== 'library' || LIB === 'bookmarks';
+  V.addEventListener('input', e => { if (mine() && e.target.id === 'q') { BQ = e.target.value; bookmarksPage(true); } });
+  V.addEventListener('keydown', e => { if (mine() && e.target.id === 'etitle') { if (e.key === 'Enter') save(); if (e.key === 'Escape') { EDIT = ''; bookmarksPage(true); } } });
   V.addEventListener('click', async e => {
+    if (!mine()) return;
     const o = e.target.closest('[data-open]'); if (o) { call('open', o.dataset.open, e.ctrlKey); return; }
     const n = e.target.closest('[data-new]'); if (n) { call('open', n.dataset.new, true); return; }
     const ed = e.target.closest('[data-edit]'); if (ed) { EDIT = ed.dataset.edit; bookmarksPage(true); return; }
@@ -442,11 +449,12 @@ if (API) {
   if (PAGE === 'settings') settingsPage();
   else if (PAGE === 'history') { historyWire(); historyPage(); }
   else if (PAGE === 'bookmarks') { bookmarksWire(); bookmarksPage(); }
+  else if (PAGE === 'library') setTimeout(libraryStart);   // 보관함 코드는 파일 끝에 있어서 다 읽은 뒤에 시작한다
   else if (PAGE === 'tasks') { tasksWire(); tasksPage(); }
   else if (PAGE === 'tools') { toolsWire(); toolsPage(); }
-  else if (PAGE === 'newtab') { newtabWire(); newtabPage(); try { window.finderInt.onIcons(() => newtabPage()); } catch (e) {} }
+  else if (PAGE === 'newtab') { newtabWire(); newtabPage(); try { window.finderInt.onIcons(() => newtabPage()); window.finderInt.onFdevHome(() => newtabPage()); } catch (e) {} }
   // 다른 창에서 바뀐 내용이 있으면 화면으로 돌아올 때 새로 그린다
-  window.addEventListener('focus', () => { if (PAGE === 'history') historyPage(true); else if (PAGE === 'bookmarks' && !EDIT) bookmarksPage(true); });
+  window.addEventListener('focus', () => { if (PAGE === 'history') historyPage(true); else if (PAGE === 'bookmarks' && !EDIT) bookmarksPage(true); else if (PAGE === 'library') libraryShow(true); });
 }
 
 /* ---------------- 3차: 스페이스 · 집중 모드 · 모든 사이트 어둡게 · 웹 패널 · 설치한 앱 ---------------- */
@@ -457,14 +465,21 @@ async function drawB3() {
   const colorSel = (x) => `<select data-spcolor="${esc(x.id)}" aria-label="색">${st.colors.map(c => `<option value="${esc(c.k)}" ${x.color === c.k ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}</select>`;
   const until = st.focus.on ? new Date(st.focus.until) : null;
   box.innerHTML = `
-  <h2>스페이스</h2>
+  <h2 id="spaces">스페이스</h2>
   <div class="card">
-    <div class="row"><span class="tx"><b>로그인을 따로 쓰는 창</b><small>스페이스마다 로그인 · 쿠키 · 사이트 저장공간이 따로라서, 같은 사이트에 다른 계정으로 동시에 들어갈 수 있어요. 북마크와 방문 기록은 함께 써요.</small></span>
+    <div class="row"><span class="tx"><b>탭 묶음을 나눠 쓰는 공간</b><small>업무 · 공부 · 개인처럼 스페이스마다 탭이 따로 있어요. 탭 줄 맨 왼쪽 단추나 Ctrl+Alt+숫자로 같은 창에서 바로 바꿔요. 북마크와 방문 기록은 함께 써요.</small></span>
       <button class="btn pri" id="spadd" ${st.spaces.length >= st.spaceMax ? 'disabled' : ''}>새 스페이스</button></div>
-    ${st.spaces.map(x => `<div class="row"><span class="lt spdot gk-${esc(x.color)}"></span>
-      <input class="in" data-spname="${esc(x.id)}" value="${esc(x.name)}" maxlength="24" aria-label="스페이스 이름">${colorSel(x)}
-      <button class="btn" data-spopen="${esc(x.id)}">열기</button><button class="ibtn danger" data-spdel="${esc(x.id)}" title="스페이스 지우기">${IC.trash}</button></div>`).join('')
-      || '<div class="row"><span class="tx"><small>아직 만든 스페이스가 없어요. 회사 · 개인 · 부계정처럼 나눠 써 보세요.</small></span></div>'}
+    ${st.spaces.map(x => `<div class="spcard">
+      <div class="row"><span class="lt spdot gk-${esc(x.color)}"></span>
+        <input class="in" data-spname="${esc(x.id)}" value="${esc(x.name)}" maxlength="24" aria-label="스페이스 이름">${colorSel(x)}
+        <button class="btn" data-spopen="${esc(x.id)}">열기</button><button class="ibtn danger" data-spdel="${esc(x.id)}" title="스페이스 지우기">${IC.trash}</button></div>
+      <div class="row"><span class="tx"><b>집중 스페이스</b><small>이 스페이스에서는 아래 '막을 사이트'를 늘 막아요. 타이머 없이 공부 · 일할 때 쓰기 좋아요.</small></span>${swc(x.focus, 'spf-' + x.id).replace('<input', `<input data-spfocus="${esc(x.id)}"`)}</div>
+      <div class="row"><span class="tx"><b>로그인 따로 쓰기</b><small>켜면 로그인 · 쿠키가 다른 스페이스와 따로라서 같은 사이트에 다른 계정으로 들어갈 수 있어요. 바꾸면 다음에 여는 탭부터 적용돼요.</small></span>${swc(x.sep, 'sps-' + x.id).replace('<input', `<input data-spsep="${esc(x.id)}"`)}</div>
+      <div class="row"><span class="tx"><b>처음 열 페이지</b><small>이 스페이스를 처음 열 때 띄울 페이지예요.</small></span>
+        <select data-spstart="${esc(x.id)}" aria-label="처음 열 페이지"><option value="home" ${x.start === 'home' ? 'selected' : ''}>Paticle 홈</option><option value="newtab" ${x.start === 'newtab' ? 'selected' : ''}>새 탭</option><option value="url" ${/^https?:/.test(x.start) ? 'selected' : ''}>주소 직접 입력</option></select>
+        <input class="in spurl" data-spurl="${esc(x.id)}" value="${/^https?:/.test(x.start) ? esc(x.start) : ''}" placeholder="https://" ${/^https?:/.test(x.start) ? '' : 'hidden'} aria-label="처음 열 주소"></div>
+    </div>`).join('')
+      || '<div class="row"><span class="tx"><small>아직 만든 스페이스가 없어요. 탭 줄 맨 왼쪽 단추를 누르면 업무 · 공부 · 개인 스페이스를 바로 만들 수 있어요.</small></span></div>'}
   </div>
 
   <h2>집중 모드</h2>
@@ -501,7 +516,12 @@ async function drawB3() {
   on('[data-spname]', 'change', async e => { await call('space-set', e.target.dataset.spname, { name: e.target.value }); toast('이름을 바꿨어요.'); });
   on('[data-spcolor]', 'change', async e => { await call('space-set', e.target.dataset.spcolor, { color: e.target.value }); drawB3(); });
   on('[data-spopen]', 'click', e => call('space-open', e.currentTarget.dataset.spopen));
+  on('[data-spfocus]', 'change', async e => { await call('space-set', e.target.dataset.spfocus, { focus: e.target.checked }); toast(e.target.checked ? '집중 스페이스로 바꿨어요.' : '집중 스페이스를 껐어요.'); });
+  on('[data-spsep]', 'change', async e => { await call('space-set', e.target.dataset.spsep, { sep: e.target.checked }); toast(e.target.checked ? '다음에 여는 탭부터 로그인을 따로 써요.' : '다음에 여는 탭부터 로그인을 같이 써요.'); });
+  on('[data-spstart]', 'change', async e => { const id = e.target.dataset.spstart, u = document.querySelector(`[data-spurl="${CSS.escape(id)}"]`); if (e.target.value === 'url') { u.hidden = false; u.focus(); return; } u.hidden = true; await call('space-set', id, { start: e.target.value }); toast('처음 열 페이지를 바꿨어요.'); });
+  on('[data-spurl]', 'change', async e => { let v = e.target.value.trim(); if (v && !/^https?:\/\//i.test(v)) v = 'https://' + v; if (!/^https?:\/\/[^\s]+\.[^\s]+/.test(v)) { toast('주소를 확인해 주세요.'); return; } e.target.value = v; await call('space-set', e.target.dataset.spurl, { start: v }); toast('처음 열 페이지를 바꿨어요.'); });
   on('[data-spdel]', 'click', async e => { if (await call('space-del', e.currentTarget.dataset.spdel)) { toast('스페이스를 지웠어요.'); drawB3(); } });
+  jumpHash();
   on('[data-fstart]', 'click', async e => { await call('focus-set', $('#fblock').value.split(/\n+/)); await call('focus-start', +e.currentTarget.dataset.fstart); toast('집중 모드를 시작했어요.'); drawB3(); });
   on('#fstop', 'click', async () => { await call('focus-stop'); toast('집중 모드를 끝냈어요.'); drawB3(); });
   on('#fsave', 'click', async () => { const l = await call('focus-set', $('#fblock').value.split(/\n+/)); $('#fblock').value = l.join('\n'); toast(`사이트 ${l.length}개를 막도록 저장했어요.`); });
@@ -544,4 +564,262 @@ async function drawTrSet() {
   });
   on('#trdel', 'click', async () => { await call('tr-model-del'); toast('번역 모델을 지웠어요. 다음에 번역할 때 다시 받아요.'); drawTrSet(); });
   on('[data-trnever]', 'click', async e => { await call('tr-never-del', e.currentTarget.dataset.trnever); drawTrSet(); });
+}
+
+/* 설정 안의 특정 칸으로 바로 가기 (예: finder://settings/#spaces) */
+function jumpHash() { const h = location.hash.slice(1); if (!/^[a-z0-9-]+$/.test(h)) return; const el = document.getElementById(h); if (el) { el.scrollIntoView({ block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
+addEventListener('hashchange', jumpHash);
+
+/* ---------------- 0.6 Aurora: 보관함 — 북마크 · 읽기 목록 · 형광펜 · 방문 기록 · 다운로드 ---------------- */
+var LIB_SECS = ['bookmarks', 'readlist', 'highlights', 'history', 'downloads'];
+var LIB = 'bookmarks', LQ = '';
+var LIC = { done: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>', undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+  folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>', retry: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8"/><path d="M20 3v5h-5"/></svg>' };
+var HLC = { yellow: '#fde047', green: '#86efac', blue: '#93c5fd', pink: '#f9a8d4', orange: '#fdba74', purple: '#c4b5fd' };
+var fsize = n => !(n > 0) ? '' : n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + 'KB' : n < 1024 ** 3 ? (n / 1024 / 1024).toFixed(1) + 'MB' : (n / 1024 ** 3).toFixed(2) + 'GB';
+function libraryStart() {
+  const fromHost = { history: 'history', bookmarks: 'bookmarks' }[location.host];
+  const h = location.hash.slice(1);
+  LIB = LIB_SECS.includes(h) ? h : fromHost || 'bookmarks';
+  historyWire(); bookmarksWire(); libWire();
+  addEventListener('hashchange', () => { const x = location.hash.slice(1); if (LIB_SECS.includes(x) && x !== LIB) { LIB = x; LQ = ''; libraryShow(); } });
+  libraryShow();
+}
+function libraryShow(keep) {
+  document.querySelectorAll('[data-lib]').forEach(a => { const on = a.dataset.lib === LIB; a.classList.toggle('on', on); a.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  if (LIB === 'bookmarks') return bookmarksPage(keep);
+  if (LIB === 'history') return historyPage(keep);
+  if (!keep) V.innerHTML = `<div class="tools"><div class="search">${IC.search}<input id="lq" placeholder="${{ readlist: '읽기 목록', highlights: '형광펜 · 메모', downloads: '다운로드' }[LIB]} 검색" value="${esc(LQ)}"></div>${LIB === 'downloads' ? '<button class="btn" id="dlclean">지운 파일 정리</button>' : ''}</div><div id="list"></div>`;
+  return { readlist: libReadlist, highlights: libHl, downloads: libDl }[LIB]();
+}
+var lmatch = (...xs) => { const q = LQ.trim().toLowerCase(); return !q || xs.some(x => String(x || '').toLowerCase().includes(q)); };
+var emptyCard = m => `<div class="card"><div class="empty">${m}</div></div>`;
+async function libReadlist() {
+  const all = (await call('lib-readlist')).filter(x => lmatch(x.title, x.url));
+  const un = all.filter(x => !x.read), rd = all.filter(x => x.read);
+  if (!all.length) { $('#list').innerHTML = emptyCard(LQ ? '찾는 글이 없어요.' : '읽기 목록이 비어 있어요. 주소창의 페이지 단추에서 "읽기 목록에 넣기"를 누르세요.'); return; }
+  const row = x => `<div class="item${x.read ? ' read' : ''}"><span class="lt">${esc(letter(x.url))}</span>
+    <span class="tx" data-rlopen="${esc(x.url)}"><b>${esc(x.title)}</b><small>${esc(host(x.url))}</small></span>
+    <span class="acts"><button class="ibtn" data-rlread="${esc(x.url)}" data-v="${x.read ? '0' : '1'}" title="${x.read ? '안 읽음으로' : '읽음으로'}">${x.read ? LIC.undo : LIC.done}</button><button class="ibtn danger" data-rlrm="${esc(x.url)}" title="빼기">${IC.trash}</button></span></div>`;
+  $('#list').innerHTML = (un.length ? `<div class="day">읽을 글 ${un.length}개</div><div class="card">${un.map(row).join('')}</div>` : '')
+    + (rd.length ? `<div class="day">읽은 글</div><div class="card">${rd.map(row).join('')}</div>` : '');
+}
+async function libHl() {
+  const all = (await call('lib-hl')).map(p => ({ ...p, items: p.items.filter(h => lmatch(h.quote, h.note, p.title, p.url)) })).filter(p => p.items.length);
+  if (!all.length) { $('#list').innerHTML = emptyCard(LQ ? '찾는 형광펜이 없어요.' : '칠한 글이 없어요. 웹 페이지에서 글을 드래그한 뒤 오른쪽 클릭 → 형광펜으로 칠할 수 있어요.'); return; }
+  $('#list').innerHTML = all.map(p => `<div class="day"><a href="#" data-open2="${esc(p.url)}">${esc(p.title)}</a> · ${esc(host(p.url))}</div><div class="card">${p.items.map(h => `<div class="item hlq">
+    <span class="hlbar hc-${HLC[h.color] ? esc(h.color) : 'yellow'}"></span><span class="tx" data-open2="${esc(p.url)}"><b class="q">${esc(h.quote)}</b>${h.note ? `<small>${esc(h.note)}</small>` : ''}</span>
+    <span class="acts"><button class="ibtn danger" data-hldel="${esc(h.id)}" data-url="${esc(p.url)}" title="지우기">${IC.trash}</button></span></div>`).join('')}</div>`).join('');
+}
+async function libDl() {
+  const all = (await call('lib-dl')).filter(d => lmatch(d.name, d.url));
+  if (!all.length) { $('#list').innerHTML = emptyCard(LQ ? '찾는 파일이 없어요.' : '받은 파일이 없어요.'); return; }
+  const st = d => d.state === 'completed' ? (d.exists ? fsize(d.total || d.received) : '지워진 파일') : d.state === 'progressing' ? '받는 중 ' + (d.total ? Math.round(d.received / d.total * 100) + '%' : '') : d.state === 'cancelled' ? '취소함' : '실패';
+  let html = '', day = '';
+  for (const d of all) {
+    const dl = dayLabel(d.ts || Date.now());
+    if (dl !== day) { if (day) html += '</div>'; html += `<div class="day">${esc(dl)}</div><div class="card">`; day = dl; }
+    const ok = d.state === 'completed' && d.exists;
+    html += `<div class="item${ok ? '' : ' read'}"><span class="lt">${esc((d.name.split('.').pop() || '?').slice(0, 3).toUpperCase())}</span>
+      <span class="tx" ${ok ? `data-dlact="open" data-id="${d.id}"` : ''}><b>${esc(d.name)}</b><small>${esc(st(d))} · ${esc(host(d.url))}</small></span>
+      <span class="acts">${ok ? `<button class="ibtn" data-dlact="show" data-id="${d.id}" title="폴더에서 보기">${LIC.folder}</button>` : ''}${!ok && d.state !== 'progressing' && /^https?:/.test(d.url) ? `<button class="ibtn" data-dlact="retry" data-id="${d.id}" title="다시 받기">${LIC.retry}</button>` : ''}
+      ${d.state !== 'progressing' ? `<button class="ibtn danger" data-dlact="remove" data-id="${d.id}" title="목록에서 빼기">${IC.trash}</button>` : ''}</span></div>`;
+  }
+  $('#list').innerHTML = html + '</div>';
+}
+function libWire() {
+  const mine = () => ['readlist', 'highlights', 'downloads'].includes(LIB);
+  V.addEventListener('input', e => { if (mine() && e.target.id === 'lq') { LQ = e.target.value; clearTimeout(libWire.t); libWire.t = setTimeout(() => libraryShow(true), 150); } });
+  V.addEventListener('click', async e => {
+    if (!mine()) return;
+    const a = e.target.closest('[data-rlopen]'); if (a) { await call('rl-open', a.dataset.rlopen); libraryShow(true); return; }
+    const r = e.target.closest('[data-rlread]'); if (r) { await call('rl-mark', r.dataset.rlread, r.dataset.v === '1'); libraryShow(true); return; }
+    const m = e.target.closest('[data-rlrm]'); if (m) { await call('rl-remove', m.dataset.rlrm); toast('읽기 목록에서 뺐어요.'); libraryShow(true); return; }
+    const o = e.target.closest('[data-open2]'); if (o) { e.preventDefault(); call('open', o.dataset.open2, true); return; }
+    const h = e.target.closest('[data-hldel]'); if (h) { await call('lib-hl-del', h.dataset.url, h.dataset.hldel); toast('형광펜을 지웠어요.'); libraryShow(true); return; }
+    const d = e.target.closest('[data-dlact]'); if (d) { await call('lib-dl-act', +d.dataset.id, d.dataset.dlact); if (d.dataset.dlact !== 'open' && d.dataset.dlact !== 'show') libraryShow(true); return; }
+    if (e.target.id === 'dlclean') { const all = await call('lib-dl'); const gone = all.filter(x => x.state !== 'progressing' && !(x.state === 'completed' && x.exists)); for (const x of gone) await call('lib-dl-act', x.id, 'remove'); toast(gone.length ? gone.length + '개를 정리했어요.' : '정리할 게 없어요.'); libraryShow(true); }
+  });
+}
+
+/* ---------------- 0.6 Aurora: 설정 검색 ---------------- */
+var SETQ = '';
+var SET_ALIAS = { '다크': '어둡게 테마', '라이트': '밝게 테마', '언어': '번역', 'translate': '번역', '광고': '차단', '쿠키': '로그인 기록 삭제', '비번': '비밀번호', '탭': '세로 탭 탭', '알림': '알림 권한', '시작': '시작 페이지 처음', '검색엔진': '검색 엔진', '폴더': '다운로드 저장' };
+function setFilter() {
+  const q = SETQ.trim().toLowerCase(), extra = (SET_ALIAS[q] || '').toLowerCase().split(' ').filter(Boolean);
+  const hit = t => { t = t.toLowerCase(); return t.includes(q) || extra.some(x => t.includes(x)); };
+  let any = false;
+  V.querySelectorAll('h2').forEach(h => {
+    let c = h.nextElementSibling; while (c && !c.classList.contains('card') && c.tagName !== 'H2') c = c.nextElementSibling;
+    if (!c || !c.classList.contains('card')) { h.hidden = !!q; return; }
+    if (!q) { h.hidden = false; c.hidden = false; c.querySelectorAll('[data-qhide]').forEach(r => { r.hidden = false; delete r.dataset.qhide; }); any = true; return; }
+    const head = hit(h.textContent);
+    let n = 0;
+    c.querySelectorAll(':scope > .row, :scope > .opt, :scope > .spcard, :scope > label, :scope > div').forEach(r => { const ok = head || hit(r.textContent); r.hidden = !ok; if (!ok) r.dataset.qhide = '1'; else { delete r.dataset.qhide; n++; } });
+    h.hidden = c.hidden = !n; if (n) any = true;
+  });
+  $('#setnone').hidden = any || !q;
+}
+if (PAGE === 'settings' && $('#setq')) {
+  $('#setq').addEventListener('input', e => { SETQ = e.target.value; setFilter(); });
+  $('#setq').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; SETQ = ''; setFilter(); } });
+  new MutationObserver(() => { if (SETQ) setFilter(); }).observe(V, { childList: true, subtree: true });
+  addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#setq').focus(); } });
+}
+
+/* ---------------- Paticle fDevelop: 내가 꾸민 홈 (새 탭) ----------------
+   스타일 팩의 home 값(정해진 위젯 이름 · 크기 · 모양 · 글)만 받아서 그린다. 위젯이 하나도 없으면 원래 새 탭을 쓰고 배경만 바꾼다. */
+var FDH = { clockT: 0 };
+/* 스티커 모양 (fill 은 스티커 색) */
+var FD_STK = {
+  star: '<path d="M12 2l2.9 6.6 7.1.7-5.4 4.8 1.6 7L12 17.4 5.8 21.1l1.6-7L2 9.3l7.1-.7z"/>',
+  heart: '<path d="M12 21s-7.5-4.6-9.6-9.1C.9 8.6 3 5 6.6 5c2.1 0 3.6 1.2 4.4 2.6h2C13.8 6.2 15.3 5 17.4 5 21 5 23.1 8.6 21.6 11.9 19.5 16.4 12 21 12 21z"/>',
+  sparkle: '<path d="M12 1c.8 5.6 2.4 8.2 11 11-8.6 2.8-10.2 5.4-11 11-.8-5.6-2.4-8.2-11-11 8.6-2.8 10.2-5.4 11-11z"/>',
+  flower: '<circle cx="12" cy="6" r="4.2"/><circle cx="17.7" cy="10.2" r="4.2"/><circle cx="15.5" cy="17" r="4.2"/><circle cx="8.5" cy="17" r="4.2"/><circle cx="6.3" cy="10.2" r="4.2"/><circle cx="12" cy="12" r="3.2" fill="#fff" fill-opacity=".85"/>',
+  cloud: '<path d="M7 19a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 19 9.5 4.8 4.8 0 0 1 18.5 19z"/>',
+  sun: '<circle cx="12" cy="12" r="5"/><path d="M11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.2 5.6l1.4-1.4 2.8 2.8-1.4 1.4zM15.6 17l1.4-1.4 2.8 2.8-1.4 1.4zM4.2 18.4l2.8-2.8 1.4 1.4-2.8 2.8zM15.6 7l2.8-2.8 1.4 1.4-2.8 2.8z"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
+  note: '<circle cx="6.5" cy="18.5" r="3.5"/><circle cx="17.5" cy="16" r="3.5"/><path d="M8 18.5V6l13-3v13h-2V5.6L10 7.7v10.8z"/>',
+  leaf: '<path d="M3.5 20.5C3 10 10 3.5 21 3c-.5 11-7 17.5-17.5 17.5z"/>',
+  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  bubble: '<path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>',
+  crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
+};
+function fdStickers(H) {
+  let L = document.getElementById('fdst');
+  const list = H && Array.isArray(H.stickers) ? H.stickers : [];
+  if (!list.length) { if (L) L.remove(); return; }
+  if (!L) { L = document.createElement('div'); L.id = 'fdst'; L.setAttribute('aria-hidden', 'true'); document.body.appendChild(L); }
+  L.innerHTML = list.map((k, i) => k.k === 'shape' ? `<div class="stk" data-si="${i}"><svg viewBox="0 0 24 24" fill="currentColor" color="${esc(k.c)}">${FD_STK[k.s] || ''}</svg></div>`
+    : k.k === 'text' ? `<div class="stk stk-t f-${esc(k.f || 'round')}" data-si="${i}"><span>${esc(k.t)}</span></div>`
+    : `<div class="stk" data-si="${i}"><img data-stimg="${esc(k.img)}" alt=""></div>`).join('');
+  L.querySelectorAll('[data-si]').forEach(el => {
+    const k = list[+el.dataset.si];
+    el.style.left = k.x + '%'; el.style.top = k.y + '%'; el.style.opacity = String(k.o / 100);
+    el.style.transform = `translate(-50%, -50%) rotate(${k.r}deg)`;
+    if (k.k === 'text') { el.style.fontSize = Math.round(k.z / 4) + 'px'; el.style.background = k.c; el.style.color = fdTextOn(k.c); }
+    else el.style.width = k.z + 'px';
+  });
+  L.querySelectorAll('[data-stimg]').forEach(im => { im.src = 'finder://newtab/fdbg/' + im.dataset.stimg; });
+}
+function fdTextOn(hex) { const n = parseInt(String(hex).slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255 > 0.6 ? '#1f2330' : '#ffffff'; }
+var FD_GREET = () => { const h = new Date().getHours(); return h < 5 ? '늦은 밤이에요' : h < 11 ? '좋은 아침이에요' : h < 14 ? '점심 맛있게 드세요' : h < 18 ? '좋은 오후예요' : h < 22 ? '편안한 저녁이에요' : '오늘도 수고했어요'; };
+/* 달력 위젯: 달 넘기기, 공휴일(날짜가 정해진 것과 확인된 설날), D-day 표시 */
+var FD_HOLI = { '01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일', '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절', '2027-02-07': '설날', '2028-01-27': '설날' };
+function fdCal(el, marks) {
+  let off = 0;
+  const p2 = n => String(n).padStart(2, '0'), arr = '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>';
+  const draw = () => {
+    const now = new Date(), base = new Date(now.getFullYear(), now.getMonth() + off, 1), y = base.getFullYear(), m = base.getMonth();
+    const first = base.getDay(), days = new Date(y, m + 1, 0).getDate(), isNow = off === 0;
+    let cells = ''; for (let i = 0; i < first; i++) cells += '<i></i>';
+    for (let d = 1; d <= days; d++) {
+      const wd = (first + d - 1) % 7, key = `${p2(m + 1)}-${p2(d)}`, full = `${y}-${key}`, hol = FD_HOLI[full] || FD_HOLI[key], mk = marks.filter(x => x[0] === full).map(x => x[1]);
+      const tip = [hol, ...mk].filter(Boolean).join(', ');
+      cells += `<i class="${isNow && d === now.getDate() ? 'today' : ''}${wd === 0 || hol ? ' sun' : wd === 6 ? ' sat' : ''}${mk.length ? ' mk' : ''}"${tip ? ` title="${esc(tip)}"` : ''}>${d}</i>`;
+    }
+    const list = [...Object.entries(FD_HOLI).map(([k, v]) => [k.length === 5 ? `${y}-${k}` : k, v]), ...marks].filter(([k]) => k.startsWith(`${y}-${p2(m + 1)}`)).sort().map(([k, v]) => `<li><b>${+k.slice(8)}일</b> ${esc(v)}</li>`);
+    el.innerHTML = `<div class="ch"><button type="button" data-cm="-1" aria-label="지난달">${arr}</button><b>${y}년 ${m + 1}월</b><button type="button" data-cm="1" aria-label="다음 달" class="nx">${arr}</button>${off ? '<button type="button" data-cm="0" class="ct">오늘</button>' : ''}</div>
+      <div class="cg">${['일', '월', '화', '수', '목', '금', '토'].map((x, i) => `<i class="wk${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}">${x}</i>`).join('')}${cells}</div>${list.length ? `<ul class="cl">${list.join('')}</ul>` : ''}`;
+  };
+  el.addEventListener('click', e => { const b = e.target.closest('[data-cm]'); if (!b) return; const v = +b.dataset.cm; off = v === 0 ? 0 : off + v; draw(); });
+  draw();
+}
+/* 할 일 위젯: 이 컴퓨터에만 저장 */
+var FD_TODO = [];
+function fdTodo(el) {
+  const ul = el.querySelector('ul'), f = el.querySelector('form'), inp = f.querySelector('input');
+  const ck = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>', xx = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const draw = () => {
+    const left = FD_TODO.filter(x => !x.done).length;
+    const done = FD_TODO.length - left;
+    el.querySelector('.fdh4').innerHTML = (FD_TODO.length ? `할 일 ${left}개 남음` : '할 일') + (done ? ` <button type="button" class="tclr" data-tclr>다 한 것 지우기 (${done})</button>` : '');
+    ul.innerHTML = FD_TODO.map((x, i) => `<li class="${x.done ? 'done' : ''}" draggable="true" data-ti="${i}"><button type="button" class="tck" data-td="${i}" aria-label="${x.done ? '안 한 걸로' : '했어요'}">${x.done ? ck : ''}</button><span title="두 번 눌러 고치기">${esc(x.t)}</span><button type="button" class="tdel" data-tdel="${i}" aria-label="빼기">${xx}</button></li>`).join('');
+  };
+  const save = () => call('nt-todo-set', FD_TODO).then(l => { FD_TODO = l; draw(); });
+  call('nt-todo').then(l => { FD_TODO = l || []; draw(); });
+  f.addEventListener('submit', e => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; if (FD_TODO.length >= 50) return; FD_TODO.push({ t: v, done: false }); inp.value = ''; draw(); save(); });
+  el.querySelector('.fdh4').addEventListener('click', e => { if (e.target.closest('[data-tclr]')) { FD_TODO = FD_TODO.filter(x => !x.done); draw(); save(); } });
+  ul.addEventListener('dblclick', e => {
+    const sp = e.target.closest('li > span'); if (!sp) return; const i = +sp.parentElement.dataset.ti;
+    const inp = document.createElement('input'); inp.className = 'tedit'; inp.maxLength = 100; inp.value = FD_TODO[i].t; sp.replaceWith(inp); inp.focus(); inp.select();
+    let fin = false; const end = ok => { if (fin) return; fin = true; const v = inp.value.trim(); if (ok && v) { FD_TODO[i].t = v; save(); } draw(); };
+    inp.addEventListener('keydown', k => { if (k.key === 'Enter') { k.preventDefault(); end(true); } if (k.key === 'Escape') end(false); });
+    inp.addEventListener('blur', () => end(true));
+  });
+  let dragI = -1;
+  ul.addEventListener('dragstart', e => { const li = e.target.closest('li'); if (!li) return; dragI = +li.dataset.ti; li.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; });
+  ul.addEventListener('dragover', e => { if (dragI < 0) return; e.preventDefault(); const li = e.target.closest('li'); ul.querySelectorAll('.over').forEach(x => x.classList.remove('over')); if (li) li.classList.add('over'); });
+  ul.addEventListener('drop', e => { e.preventDefault(); const li = e.target.closest('li'); if (dragI < 0 || !li) return; const to = +li.dataset.ti; const [x] = FD_TODO.splice(dragI, 1); FD_TODO.splice(to, 0, x); dragI = -1; draw(); save(); });
+  ul.addEventListener('dragend', () => { dragI = -1; draw(); });
+  ul.addEventListener('click', e => {
+    const a = e.target.closest('[data-td]'); if (a) { const x = FD_TODO[+a.dataset.td]; x.done = !x.done; draw(); save(); return; }
+    const d = e.target.closest('[data-tdel]'); if (d) { FD_TODO.splice(+d.dataset.tdel, 1); draw(); save(); }
+  });
+  if (!fdTodo.bound && window.finderInt && finderInt.onTodo) { fdTodo.bound = 1; finderInt.onTodo(() => { const x = document.querySelector('[data-fdtodo]'); if (x) call('nt-todo').then(l => { FD_TODO = l || []; fdTodo.redraw && fdTodo.redraw(); }); }); }
+  fdTodo.redraw = draw;
+}
+function fdHomeApply(H, d, N, RL) {
+  const box = $('#fdh'), main = document.querySelector('.ntm'), bg = $('#ntbg');
+  clearInterval(FDH.clockT);
+  document.body.classList.remove('fdbg', 'fdtone-light', 'fdtone-dark');
+  ['--fd1', '--fd2', '--fddim'].forEach(v => document.body.style.removeProperty(v));
+  const useBg = H && H.bg && H.bg.type !== 'none', useW = H && H.widgets && H.widgets.length;
+  if (useBg) {
+    const b = H.bg; document.body.className = document.body.className.replace(/\bbg-\S+/g, '').replace(/\bhasbg\b/, '').trim(); document.body.classList.add('fdbg', 'fdtone-' + (b.tone || 'dark'));
+    document.body.style.setProperty('--fd1', b.c1); document.body.style.setProperty('--fd2', b.type === 'gradient' ? b.c2 : b.c1);
+    document.body.style.setProperty('--fddim', String((b.dim || 0) / 100));
+    bg.style.backgroundImage = b.type === 'image' && b.img ? `url("finder://newtab/fdbg/${b.img}")` : 'none';
+    document.body.classList.toggle('fdimg', b.type === 'image' && !!b.img);
+  } else document.body.classList.remove('fdimg');
+  document.body.className = document.body.className.replace(/\bfdl-\S+/g, '').trim();
+  ['--fdr', '--fdo'].forEach(v => document.body.style.removeProperty(v));
+  if (useW && H.look) {
+    const k = H.look, B = document.body;
+    if (k.width !== 'normal') B.classList.add('fdl-w-' + k.width);
+    if (k.gap !== 'm') B.classList.add('fdl-gap-' + k.gap);
+    if (k.pos === 'center') B.classList.add('fdl-center');
+    if (k.clock !== 'thin') B.classList.add('fdl-clock-' + k.clock);
+    if (k.font !== 'system') B.classList.add('fdl-font-' + k.font);
+    B.style.setProperty('--fdr', k.radius + 'px'); B.style.setProperty('--fdo', String(k.opacity / 100));
+  }
+  box.hidden = !useW; main.hidden = !!useW;
+  fdStickers(H);
+  if (!useW) { box.innerHTML = ''; return; }
+  const ico = (h, icon) => /^data:image\//.test(icon || '') ? `<span class="lt fav"><img src="${esc(icon)}" alt=""></span>` : `<span class="lt">${esc((h || '?').charAt(0).toUpperCase())}</span>`;
+  const tile = (u, t, h, icon, attr) => `<a class="tile" href="${esc(u)}" title="${esc(t)}">${ico(h, icon)}<b>${esc(t)}</b>${attr ? `<button class="tx" ${attr}="${esc(u)}" title="빼기">${IC.x}</button>` : ''}</a>`;
+  const rl = (RL || []).filter(x => !x.read);
+  const W = {
+    logo: w => `<div class="fdlogo"><img src="finder-icon.png" alt=""><b>${esc(w.text || 'Paticle Finder')}</b></div>`,
+    greeting: w => `<div class="fdgreet"><b>${esc(FD_GREET())}${w.text ? ', ' + esc(w.text) + '님' : ''}</b></div>`,
+    clock: () => `<div class="fdclock"><b data-fdtime></b><span data-fddate></span></div>`,
+    weather: () => N.weather && N.city ? `<div class="fdwx" data-fdwx><b>${esc(N.city)}</b><span>날씨를 불러오는 중</span></div>` : `<div class="fdwx"><b>날씨</b><span>새 탭 꾸미기에서 날씨를 켜고 도시를 고르면 보여요.</span><button type="button" class="lk2" id="ntcust2">도시 고르기</button></div>`,
+    search: () => { const sb = H.searchbox || {}; return `<form class="ntsearch fdsearch sb-${esc(sb.shape || 'pill')} sbz-${esc(sb.size || 'm')}${sb.shadow === false ? ' sb-flat' : ''}${sb.icon === false ? ' sb-noicon' : ''}" data-fdsearch autocomplete="off"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input placeholder="${esc(sb.ph || d.engine + ' 검색 또는 주소 입력')}" spellcheck="false" aria-label="검색 또는 주소"></form>`; },
+    image: w => w.img ? `${w.url ? `<a class="fdimgw" href="${esc(w.url)}" title="${esc(w.text || w.url)}">` : '<div class="fdimgw">'}<img class="fit-${esc(w.fit || 'cover')}" data-fdimg="${esc(w.img)}" alt="${esc(w.text || '')}">${w.text ? `<span class="fdcap">${esc(w.text)}</span>` : ''}${w.url ? '</a>' : '</div>'}` : '<p class="fdempty">fDevelop 에서 사진을 골라 주세요.</p>',
+    sites: () => `<div class="tiles">${N.pins.map(p => tile(p.url, p.title, host(p.url), p.icon, 'data-unpin')).join('')}${(N.sites ? d.tiles : []).filter(t => !N.pins.some(p => host(p.url) === t.host)).slice(0, Math.max(0, 8 - N.pins.length)).map(t => tile(t.url, t.title.length > 24 ? t.host : t.title, t.host, t.icon)).join('')}</div>`,
+    bookmarks: () => d.bookmarks.length ? `<div class="tiles">${d.bookmarks.map(b => tile(b.url, b.title || host(b.url), host(b.url), b.icon)).join('')}</div>` : '<p class="fdempty">북마크가 아직 없어요.</p>',
+    readlist: () => rl.length ? `<h4 class="fdh4">읽을 글 ${rl.length}개</h4><ul class="drw">${rl.slice(0, 6).map(x => `<li><a href="#" data-rlopen="${esc(x.url)}"><b>${esc(x.title)}</b><small>${esc(host(x.url))}</small></a></li>`).join('')}</ul>` : '<p class="fdempty">읽기 목록이 비어 있어요.</p>',
+    drawer: () => N.drawer.length ? `<h4 class="fdh4">탭 서랍</h4><ul class="drw">${N.drawer.slice(0, 6).map(x => `<li><a href="#" data-dopen="${esc(x.url)}"><b>${esc(x.title)}</b><small>${esc(host(x.url))}</small></a></li>`).join('')}</ul>` : '<p class="fdempty">탭 서랍이 비어 있어요.</p>',
+    calendar: () => '<div class="fdcal" data-fdcal></div>',
+    dday: w => {
+      if (!w.date) return `<div class="fddday"><b>D-day</b><span>fDevelop 에서 날짜를 고르세요.</span></div>`;
+      const [Y, M, D] = w.date.split('-').map(Number), t = new Date(), a = Date.UTC(Y, M - 1, D), b = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()), n = Math.round((a - b) / 86400000);
+      return `<div class="fddday"><b>${n === 0 ? 'D-Day' : n > 0 ? 'D-' + n : 'D+' + -n}</b><span>${esc(w.text || '그날')}</span><small>${Y}. ${M}. ${D}.</small></div>`;
+    },
+    todo: () => `<div class="fdtodo" data-fdtodo><h4 class="fdh4">할 일</h4><ul></ul><form><input maxlength="100" placeholder="할 일을 쓰고 Enter" aria-label="할 일 넣기"></form></div>`,
+    note: w => `<div class="fdnote">${esc(w.text || '메모를 적어 보세요.').replace(/\n/g, '<br>')}</div>`,
+  };
+  const free = H.layout === 'free';
+  box.innerHTML = `<div class="fdgrid${free ? ' free' : ''}">${H.widgets.map((w, i) => W[w.type] ? `<section class="fdw fdw-${w.type} sz-${w.size} st-${w.style} al-${w.align || 'center'}" data-wi="${i}">${W[w.type](w)}</section>` : '').join('')}</div>`;
+  if (free) box.querySelectorAll('[data-wi]').forEach(el => { const w = H.widgets[+el.dataset.wi]; el.style.gridColumn = `${w.x + 1} / span ${Math.min(w.w, 12 - w.x)}`; el.style.gridRow = `${w.y + 1} / span ${w.h}`; });   // CSP: CSSOM 으로만
+  box.querySelectorAll('[data-fdimg]').forEach(im => { im.src = 'finder://newtab/fdbg/' + im.dataset.fdimg; });
+  const tick = () => { const n = new Date(); box.querySelectorAll('[data-fdtime]').forEach(e => { e.textContent = n.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }); }); box.querySelectorAll('[data-fddate]').forEach(e => { e.textContent = n.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }); }); };
+  if (box.querySelector('[data-fdtime]')) { tick(); FDH.clockT = setInterval(tick, 10000); }
+  const wx = box.querySelector('[data-fdwx]');
+  if (wx) call('nt-weather').then(x => { if (x) wx.querySelector('span').textContent = `${x.temp}° ${x.text}${isFinite(x.hi) ? `, 최고 ${x.hi}° 최저 ${x.lo}°` : ''}`; else wx.querySelector('span').textContent = '날씨를 불러오지 못했어요.'; }).catch(() => {});
+  const td = box.querySelector('[data-fdtodo]'); if (td) fdTodo(td);
+  box.querySelectorAll('[data-fdcal]').forEach(c => fdCal(c, H.widgets.filter(w => w.type === 'dday' && w.date).map(w => [w.date, w.text || 'D-day'])));
+  box.querySelectorAll('[data-fdsearch]').forEach(f => f.addEventListener('submit', e => { e.preventDefault(); const v = f.querySelector('input').value.trim(); if (v) call('go', v); }));
+  const c2 = box.querySelector('#ntcust2'); if (c2) c2.addEventListener('click', () => { const P = $('#ntpanel'); if (P.hidden) ntPanel(); });
+  const first = box.querySelector('[data-fdsearch] input'); if (first) setTimeout(() => first.focus(), 30);
 }

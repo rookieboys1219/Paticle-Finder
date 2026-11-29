@@ -21,7 +21,7 @@ button{ font:inherit; color:inherit; }
 
 /* 탭 줄 (창을 끌어 옮기는 곳) */
 #strip{ background:var(--bg); height:40px; display:flex; align-items:flex-end; padding:0 146px 0 8px; gap:2px; -webkit-app-region:drag; }
-.logo{ width:22px; height:22px; margin:0 8px 9px 4px; border-radius:6px; }
+.logo{ width:22px; height:22px; border-radius:6px; flex:none; }
 #tabs{ display:flex; align-items:flex-end; gap:2px; min-width:0; flex:0 1 auto; overflow:hidden; }
 .tab{ -webkit-app-region:no-drag; position:relative; display:flex; align-items:center; gap:8px; height:34px; padding:0 8px 0 12px;
   width:220px; min-width:44px; flex:0 1 220px; border-radius:10px 10px 0 0; background:transparent; cursor:default; color:var(--dim); }
@@ -41,7 +41,8 @@ body:not(.incognito) .tab.on{ box-shadow:0 0 0 1px rgba(0,0,0,.04); }
 .tab .x:hover,.tab .snd:hover{ background:rgba(127,127,127,.22); color:var(--ink); }
 .tab.narrow .tt{ display:none; } .tab.narrow:not(.on) .x{ display:none; }
 .tab.drop-l{ box-shadow:-2px 0 0 var(--blue); } .tab.drop-r{ box-shadow:2px 0 0 var(--blue); }
-#newtab{ -webkit-app-region:no-drag; margin:0 0 4px 2px; }
+#newtab{ -webkit-app-region:no-drag; width:28px; height:28px; border-radius:8px; margin:0 0 3px 4px; }   /* 탭(34px) 한가운데 높이에 맞춘 둥근 네모 */
+#newtab svg{ width:16px; height:16px; }
 .drag{ flex:1; height:100%; }
 
 /* 주소 줄 */
@@ -176,7 +177,8 @@ body.incognito .logo{ filter:grayscale(1) brightness(1.6); }
 .gk-gray{--g:#6b7280;}
 
 /* 명령 팔레트 */
-#tsearch{ -webkit-app-region:no-drag; margin:0 0 4px 0; }
+#tsearch{ -webkit-app-region:no-drag; width:28px; height:28px; border-radius:8px; margin:0 0 3px 0; }
+#tsearch svg{ width:16px; height:16px; }
 #pal{ position:absolute; top:46px; left:50%; transform:translateX(-50%); width:min(640px,calc(100vw - 40px)); max-height:min(520px,calc(100vh - 70px)); display:flex; flex-direction:column; background:var(--bar); border:1px solid var(--line); border-radius:16px; box-shadow:0 20px 50px rgba(15,20,40,.28); overflow:hidden; z-index:70; }
 #pal.tabs{ left:auto; right:150px; transform:none; width:min(460px,calc(100vw - 40px)); }
 .palin{ display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); color:var(--dim); }
@@ -326,3 +328,140 @@ body.vton #tabs, body.vton #newtab{ display:none; }
 .trck{ display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--ink); }
 .trck input{ accent-color:var(--blue); margin:0; }
 .trnote{ margin:0; padding:8px 16px 12px; color:var(--dim); font-size:11.5px; border-top:1px solid var(--line); }
+
+/* ---------- 0.6 Aurora ---------- */
+/* 주소창 정리: 읽기 모드 · 형광펜 · 읽기 목록 · 보내기 단추는 '페이지' 단추 하나로 모았다 */
+#reader, #hlb, #rlb, #share{ display:none !important; }
+.pageb{ position:relative; }
+.pageb.on{ color:var(--blue); }
+.pageb .pgdot{ position:absolute; right:3px; top:3px; width:6px; height:6px; border-radius:50%; background:var(--blue); display:none; }
+.pageb.dot .pgdot{ display:block; }
+/* 화면 분할: 새 칸 고르기 */
+#splp{ position:absolute; top:88px; left:50%; transform:translateX(-50%); width:440px; max-height:min(560px, calc(100vh - 110px)); display:flex; flex-direction:column; background:var(--bar); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 48px rgba(20,24,40,.24); overflow:hidden; z-index:70; }
+#splp header{ display:flex; align-items:center; gap:8px; padding:14px 10px 10px 18px; font-size:14.5px; }
+#splp header b{ font-weight:650; }
+#splp header small{ flex:1; color:var(--dim); font-size:12px; }
+.splbody{ padding:2px 14px 14px; display:flex; flex-direction:column; gap:10px; overflow:auto; }
+.splhome{ display:flex; align-items:center; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:14px; background:var(--field); color:var(--ink); font:inherit; text-align:left; cursor:default; }
+.splhome:hover{ border-color:var(--blue); }
+.splhome img{ width:30px; height:30px; }
+.splhome b, #spltabs b{ display:block; font-size:13.5px; font-weight:600; }
+.splhome small, #spltabs small{ display:block; color:var(--dim); font-size:11.5px; }
+#splform{ display:flex; gap:8px; }
+.splin{ flex:1; height:38px; border:1px solid var(--line); border-radius:12px; background:var(--field); color:var(--ink); font:inherit; font-size:13.5px; padding:0 12px; outline:none; }
+.splin:focus{ border-color:var(--blue); background:var(--bar); }
+.splgo{ height:38px; padding:0 16px; border:0; border-radius:12px; background:var(--blue); color:#fff; font:inherit; font-size:13px; font-weight:600; cursor:default; }
+.spllab{ color:var(--dim); font-size:11.5px; font-weight:600; margin-top:2px; }
+#spltabs{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; }
+#spltabs button{ width:100%; display:flex; align-items:center; gap:10px; padding:8px 10px; border:0; border-radius:10px; background:transparent; color:var(--ink); font:inherit; text-align:left; cursor:default; }
+#spltabs button:hover{ background:var(--field); }
+#spltabs img, #spltabs .dot{ width:16px; height:16px; flex:none; border-radius:4px; }
+#spltabs span:last-child{ min-width:0; overflow:hidden; }
+#spltabs b, #spltabs small{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* 스페이스 바꾸기 단추 (탭 줄 맨 왼쪽) */
+.spsw{ -webkit-app-region:no-drag; flex:none; height:30px; margin:0 6px 2px 2px; padding:0 4px 0 4px; display:flex; align-items:center; gap:4px; border:0; border-radius:9px; background:transparent; color:var(--dim); font:inherit; cursor:default; max-width:170px; }
+.spsw:hover{ background:rgba(127,127,127,.15); color:var(--ink); }
+.spsw b{ display:none; font-size:12.5px; font-weight:650; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.spsw .chev{ width:12px; height:12px; flex:none; }
+.spsw.named{ padding:0 6px 0 4px; background:color-mix(in srgb, var(--g) 14%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--g) 55%, transparent); }
+.spsw.named b{ display:block; }
+.spsw.named .logo{ width:20px; height:20px; }
+#spc{ display:none !important; }
+/* 스페이스 창 */
+#spp{ position:absolute; top:40px; left:8px; width:330px; max-height:calc(100vh - 60px); display:flex; flex-direction:column; background:var(--bar); border:1px solid var(--line); border-radius:16px; box-shadow:0 18px 48px rgba(20,24,40,.24); overflow:hidden; z-index:70; }
+#spp header{ padding:14px 16px 8px; }
+#spp header b{ display:block; font-size:14.5px; font-weight:650; }
+#spp header small{ color:var(--dim); font-size:12px; }
+#splist{ list-style:none; margin:0; padding:4px 8px; display:flex; flex-direction:column; gap:2px; overflow:auto; }
+#splist button{ width:100%; display:flex; align-items:center; gap:10px; padding:9px 10px; border:0; border-radius:11px; background:transparent; color:var(--ink); font:inherit; text-align:left; cursor:default; }
+#splist button:hover, #splist button:focus-visible{ background:var(--field); outline:none; }
+#splist button.on{ background:color-mix(in srgb, var(--g) 13%, transparent); }
+.sd{ width:12px; height:12px; flex:none; border-radius:4px; background:var(--g, #4f7cff); }
+#splist .sn{ flex:1; min-width:0; }
+#splist .sn b{ display:block; font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#splist .sn small{ color:var(--dim); font-size:11.5px; }
+#splist .sb svg{ width:14px; height:14px; stroke:var(--dim); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; display:block; }
+#splist kbd{ font:inherit; font-size:10.5px; color:var(--dim); opacity:.8; }
+.sppre{ padding:6px 14px 4px; display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+.sppre > small{ grid-column:1 / -1; color:var(--dim); font-size:11.5px; font-weight:600; }
+.sppre button{ display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--field); color:var(--ink); font:inherit; text-align:left; cursor:default; }
+.sppre button:hover{ border-color:var(--g); }
+.sppre b{ font-size:13px; } .sppre small{ color:var(--dim); font-size:10.5px; line-height:1.35; }
+#spp footer{ display:flex; gap:6px; padding:10px 12px 12px; border-top:1px solid var(--line); margin-top:6px; }
+.spbtn{ height:30px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:transparent; color:var(--ink); font:inherit; font-size:12.5px; cursor:default; }
+.spbtn:hover:not(:disabled){ background:var(--field); }
+.spbtn:disabled{ opacity:.4; }
+.spbtn.on{ border-color:var(--blue); color:var(--blue); }
+#spp footer .spbtn:last-child{ margin-left:auto; }
+
+/* 새 기능 둘러보기 */
+#tourring{ position:absolute; border-radius:12px; box-shadow:0 0 0 3px var(--blue), 0 0 0 9999px rgba(10,14,30,.38); pointer-events:none; z-index:80; transition:all .25s ease; }
+#tour{ position:absolute; width:340px; padding:16px 18px 14px; background:var(--bar); border:1px solid var(--line); border-radius:16px; box-shadow:0 18px 48px rgba(10,14,30,.3); z-index:81; transition:left .25s ease, top .25s ease; }
+#tour.mid{ box-shadow:0 0 0 9999px rgba(10,14,30,.38), 0 18px 48px rgba(10,14,30,.3); }
+#tour small{ color:var(--blue); font-size:11.5px; font-weight:700; }
+#tour b{ display:block; margin:4px 0 6px; font-size:15.5px; font-weight:700; }
+#tour p{ margin:0; color:var(--dim); font-size:13px; line-height:1.6; }
+#tour footer{ display:flex; align-items:center; gap:8px; margin-top:14px; }
+.tourdots{ flex:1; display:flex; justify-content:center; gap:5px; }
+.tourdots i{ width:6px; height:6px; border-radius:50%; background:var(--line); }
+.tourdots i.on{ background:var(--blue); width:16px; border-radius:3px; }
+.tourgo{ height:32px; padding:0 16px; border:0; border-radius:10px; background:var(--blue); color:#fff; font:inherit; font-size:13px; font-weight:600; cursor:default; }
+
+/* 화면 공유: 코드 · QR */
+#tgqp{ position:absolute; top:88px; right:16px; width:400px; background:var(--bar); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 48px rgba(20,24,40,.24); z-index:70; }
+#tgqp header{ display:flex; align-items:center; padding:12px 10px 4px 18px; } #tgqp header b{ flex:1; font-size:14.5px; font-weight:650; }
+.tgqbody{ display:flex; gap:16px; padding:6px 18px 18px; }
+#tgqimg{ width:150px; height:150px; flex:none; border-radius:12px; background:#fff; padding:6px; box-sizing:border-box; }
+.tgqbody small{ color:var(--dim); font-size:11.5px; font-weight:600; }
+#tgqcode{ display:block; font-size:28px; font-weight:800; letter-spacing:.12em; margin:2px 0 6px; font-family:ui-monospace, Consolas, monospace; }
+.tgqbody p{ margin:0 0 10px; color:var(--dim); font-size:12px; line-height:1.55; }
+
+/* ---------- Paticle fDevelop 스타일 팩 ---------- */
+.fdhide{ display:none !important; }
+body.fdev #omni{ order:10; }
+body.fdev #omni > #secure{ order:0; } body.fdev #omni > #addr{ order:1; } body.fdev #omni > #recchip, body.fdev #omni > #zoom{ order:2; }
+body.fdev #find{ order:10; }
+body.fdev #upd, body.fdev #tgb, body.fdev #focusb{ order:20; }
+body.fdev .tab{ border-radius:var(--fr) var(--fr) 0 0; }
+body.fdev #omni{ border-radius:calc(var(--fr) + 7px); }
+body.fdev .ib{ border-radius:min(50%, calc(var(--fr) * 1.8)); }
+body.fdev #newtab, body.fdev #tsearch{ border-radius:min(8px, var(--fr)); }
+body.fd-tab-pill .tab{ height:28px; margin-bottom:3px; border-radius:999px; }
+body.fd-tab-pill .tab.on{ box-shadow:0 1px 3px rgba(0,0,0,.12); }
+body.fd-tab-flat .tab{ height:30px; margin-bottom:3px; border-radius:var(--fr); }
+body.fd-tab-flat .tab.on{ box-shadow:none; }
+body.fd-tab-line .tab{ border-radius:0; background:transparent !important; }
+body.fd-tab-line .tab.on{ box-shadow:inset 0 -2px 0 var(--blue) !important; color:var(--ink); }
+body.fd-tab-line .tab:hover{ box-shadow:inset 0 -2px 0 var(--line); }
+body.fd-font-rounded, body.fd-font-rounded button, body.fd-font-rounded input{ font-family:"NanumSquareRound","Nanum Gothic","Segoe UI Variable Display","Malgun Gothic",system-ui,sans-serif; }
+body.fd-font-serif, body.fd-font-serif button, body.fd-font-serif input{ font-family:"Nanum Myeongjo","Batang","Georgia",serif; }
+body.fd-font-mono, body.fd-font-mono button, body.fd-font-mono input{ font-family:"D2Coding","Cascadia Mono",Consolas,monospace; }
+body.fd-dense #bar .ib{ width:30px; height:30px; } body.fd-dense #omni{ height:30px; } body.fd-dense #bar{ gap:2px; }
+body.fd-strip-gradient #strip{ background:linear-gradient(90deg, color-mix(in srgb, var(--blue) 30%, var(--bg)), var(--bg) 70%); }   /* 오른쪽(창 단추 자리)은 원래 색으로 끝나게 */
+
+/* fDevelop 2차: 주소창 모양 · 탭 너비 · 아이콘 굵기 · 선택 탭 표시 */
+body.fd-omni-outline #omni{ background:transparent; border-color:var(--line); }
+body.fd-omni-outline #omni:focus-within{ border-color:var(--blue); }
+body.fd-omni-line #omni{ background:transparent; border:0; border-bottom:1px solid var(--line); border-radius:0; }
+body.fd-omni-line #omni:focus-within{ border-bottom-color:var(--blue); }
+body.fd-tabw-narrow .tab{ width:160px; flex-basis:160px; }
+body.fd-tabw-wide .tab{ width:260px; flex-basis:260px; }
+body.fd-w-thin svg{ stroke-width:1.5; } body.fd-w-bold svg{ stroke-width:2.5; }
+body.fd-mark-top .tab.on::before{ content:""; position:absolute; left:10px; right:10px; top:0; height:2px; border-radius:0 0 2px 2px; background:var(--blue); }
+body.fd-mark-fill .tab.on{ background:color-mix(in srgb, var(--blue) 16%, var(--tab-on)); }
+
+/* fDevelop: 내 링크 단추 */
+.fdlinks{ display:flex; align-items:center; gap:2px; margin-left:4px; order:25; }
+.fdlink img{ width:18px; height:18px; border-radius:4px; }
+.fdlink b{ width:20px; height:20px; border-radius:6px; background:var(--grad); color:#fff; font-size:11px; display:flex; align-items:center; justify-content:center; }
+
+/* fDevelop: 주소창 추천 창 모양 */
+body.fdev #sugg{ border-radius:calc(var(--fr) + 4px); }
+body.fd-sugg-roomy #sugg{ padding:8px; } body.fd-sugg-roomy #sugg li{ padding:11px 14px; border-radius:var(--fr); } body.fd-sugg-roomy #sugg b{ font-size:14.5px; }
+body.fd-sugg-roomy #sugg li.on{ background:color-mix(in srgb, var(--blue) 14%, transparent); }
+body.fd-sugg-compact #sugg{ padding:3px 0; } body.fd-sugg-compact #sugg li{ padding:5px 12px; } body.fd-sugg-compact #sugg .st{ flex-direction:row; align-items:baseline; gap:8px; } body.fd-sugg-compact #sugg b{ font-size:13px; }
+
+/* fDevelop 7차: 탭 닫기 단추 */
+body.fd-close-hover .tab:not(:hover) .x{ visibility:hidden; }
+body.fd-close-never .tab .x{ display:none; }
