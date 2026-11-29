@@ -34,16 +34,27 @@ jobs:
         run: |
           set -e
           ct2-transformers-converter --model Helsinki-NLP/opus-mt-tc-big-en-ko --output_dir model --quantization int8 --copy_files source.spm target.spm
-          python -c "import json; json.dump({'kind':'marian','model':'Helsinki-NLP/opus-mt-tc-big-en-ko','license':'CC BY 4.0','by':'OPUS-MT, Language Technology Research Group, University of Helsinki'}, open('model/manifest.json','w'))"
+          # 이 모델은 영어(입력)와 한국어(출력) 단어장이 따로라서, 변환기가 만든 공용 단어장(한국어 것만 들어감) 대신
+          # source.spm · target.spm 순서 그대로 입력·출력 단어장을 따로 만든다. (안 하면 번역이 엉뚱한 글자로 나온다)
+          python - <<'PY'
+          import json, os, sentencepiece as spm
+          s = spm.SentencePieceProcessor(model_file='model/source.spm')
+          t = spm.SentencePieceProcessor(model_file='model/target.spm')
+          json.dump([s.id_to_piece(i) for i in range(s.get_piece_size())], open('model/source_vocabulary.json', 'w', encoding='utf-8'), ensure_ascii=False)
+          json.dump([t.id_to_piece(i) for i in range(t.get_piece_size())], open('model/target_vocabulary.json', 'w', encoding='utf-8'), ensure_ascii=False)
+          if os.path.exists('model/shared_vocabulary.json'):
+              os.remove('model/shared_vocabulary.json')
+          json.dump({'kind': 'marian', 'model': 'Helsinki-NLP/opus-mt-tc-big-en-ko', 'license': 'CC BY 4.0', 'by': 'OPUS-MT, Language Technology Research Group, University of Helsinki', 'vocab': 'separate'}, open('model/manifest.json', 'w'))
+          PY
           ls -la model
 
       - name: 진짜로 번역되는지 확인
         run: |
           set -e
-          OUT=$(printf '%s\n' '{"id":1,"texts":["Hello, how are you?","This browser translates web pages on your own computer."]}' | python translation-worker.py model)
+          OUT=$(printf '%s\n' '{"id":1,"texts":["Hello, how are you?","This browser translates web pages on your own computer.","Sign in"]}' | python translation-worker.py model)
           echo "$OUT"
-          echo "$OUT" | grep -q '"ready": true'
-          echo "$OUT" | grep -q '"out"'
+          # 한국어로 제대로 나왔는지까지 본다: 엉뚱한 글자(⁇)가 없고, '브라우저'와 '로그인'이 들어 있어야 통과
+          echo "$OUT" | python -c "import sys,json; L=[json.loads(x) for x in sys.stdin if x.strip()]; assert L[0].get('ready'), L[0]; o=L[1]['out']; print(o); assert all('\u2047' not in x for x in o), '깨진 번역'; assert '브라우저' in o[1] and '로그인' in o[2], '번역 결과가 이상해요'"
 
       - name: 묶어서 Release 에 올리기
         env:
