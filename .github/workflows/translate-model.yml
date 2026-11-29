@@ -1,0 +1,49 @@
+# Paticle Finder 번역 모델 만들기 — 처음 한 번만 실행하면 된다.
+# 쓰는 법: GitHub 저장소 → Actions → "Paticle Finder 번역 모델 만들기 (처음 한 번만)" → Run workflow
+#
+# Hugging Face 의 OPUS-MT 영어→한국어 모델 (Helsinki-NLP/opus-mt-tc-big-en-ko, 헬싱키 대학교, CC BY 4.0)을
+# 빠르고 가벼운 형식(CTranslate2 int8)으로 바꿔서 Release "translate-model-1" 에 올린다.
+# Finder 는 처음 번역할 때 이 파일을 한 번 받아 사용자 폴더에 풀어 두고, 그 뒤로는 인터넷 없이 번역한다.
+# 이 Release 는 '사전 공개(Pre-release)'라서 Finder 자동 업데이트(Latest)에는 영향이 없다.
+name: Paticle Finder 번역 모델 만들기 (처음 한 번만)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@v4
+
+      - name: Python 준비
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 변환 도구 설치
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install ctranslate2 transformers sentencepiece sacremoses protobuf
+
+      - name: 모델 받아서 바꾸기
+        run: |
+          set -e
+          ct2-transformers-converter --model Helsinki-NLP/opus-mt-tc-big-en-ko --output_dir model --quantization int8 --copy_files source.spm target.spm
+          python -c "import json; json.dump({'kind':'marian','model':'Helsinki-NLP/opus-mt-tc-big-en-ko','license':'CC BY 4.0','by':'OPUS-MT, Language Technology Research Group, University of Helsinki'}, open('model/manifest.json','w'))"
+          ls -la model
+
+      - name: 진짜로 번역되는지 확인
+        run: |
+          set -e
+          OUT=$(printf '%s\n' '{"id":1,"texts":["Hello, how are you?","This browser translates web pages on your own computer."]}' | python translation-worker.py model)
+          echo "$OUT"
+          echo "$OUT" | grep -q '"ready": true'
+          echo "$OUT" | grep -q '"out"'
+
+      - name: 묶어서 Release 에 올리기
+        env:
