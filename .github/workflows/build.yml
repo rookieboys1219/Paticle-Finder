@@ -1,11 +1,8 @@
-# Paticle Finder 번역 모델 만들기 — 처음 한 번만 실행하면 된다.
-# 쓰는 법: GitHub 저장소 → Actions → "Paticle Finder 번역 모델 만들기 (처음 한 번만)" → Run workflow
-#
-# Hugging Face 의 OPUS-MT 영어→한국어 모델 (Helsinki-NLP/opus-mt-tc-big-en-ko, 헬싱키 대학교, CC BY 4.0)을
-# 빠르고 가벼운 형식(CTranslate2 int8)으로 바꿔서 Release "translate-model-1" 에 올린다.
-# Finder 는 처음 번역할 때 이 파일을 한 번 받아 사용자 폴더에 풀어 두고, 그 뒤로는 인터넷 없이 번역한다.
-# 이 Release 는 '사전 공개(Pre-release)'라서 Finder 자동 업데이트(Latest)에는 영향이 없다.
-name: Paticle Finder 번역 모델 만들기 (처음 한 번만)
+# Paticle Finder 설치 파일을 GitHub 이 대신 만들고, Release 까지 올린다.
+# 쓰는 법: GitHub 저장소 → Actions → "Paticle Finder 설치 파일 만들기" → Run workflow
+# package.json 의 "version" 으로 Release(v버전)를 만들고 설치 파일 · latest.yml · blockmap 을 올린다.
+# 올리는 중에 실패하면 공개되지 않은 초안(Draft)으로만 남아서, 사용자 다운로드 · 자동 업데이트에 영향이 없다.
+name: Paticle Finder 설치 파일 만들기
 
 on:
   workflow_dispatch:
@@ -14,48 +11,87 @@ permissions:
   contents: write
 
 jobs:
-  model:
-    runs-on: ubuntu-latest
+  build:
+    runs-on: windows-latest
     steps:
       - name: 코드 가져오기
         uses: actions/checkout@v4
 
-      - name: Python 준비
+      - name: Node.js 준비
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 같은 버전이 이미 올라가 있는지 확인
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "버전: v$V"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "::error::v$V Release 가 이미 있어요. package.json 의 version 숫자를 올린 뒤 다시 실행해 주세요."
+            exit 1
+          fi
+
+      - name: 부품 설치
+        run: npm install
+
+      # ---- 페이지 번역 엔진: translation-worker.py 를 finder-translate.exe 로 만들어 설치 파일 안에 넣는다 ----
+      # (번역 모델은 넣지 않는다. Finder 가 처음 번역할 때 Release "translate-model-1" 에서 한 번 받는다)
+      - name: Python 준비 (번역 엔진)
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: 변환 도구 설치
-        run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install ctranslate2 transformers sentencepiece sacremoses protobuf
-
-      - name: 모델 받아서 바꾸기
+      - name: 번역 엔진 만들기 (finder-translate.exe)
+        shell: bash
         run: |
           set -e
-          ct2-transformers-converter --model Helsinki-NLP/opus-mt-tc-big-en-ko --output_dir model --quantization int8 --copy_files source.spm target.spm
-          python -c "import json; json.dump({'kind':'marian','model':'Helsinki-NLP/opus-mt-tc-big-en-ko','license':'CC BY 4.0','by':'OPUS-MT, Language Technology Research Group, University of Helsinki'}, open('model/manifest.json','w'))"
-          ls -la model
+          pip install ctranslate2 sentencepiece pyinstaller
+          pyinstaller --noconfirm --onedir --name finder-translate --distpath pyout --workpath pybuild --specpath pybuild --collect-all ctranslate2 --collect-all sentencepiece translation-worker.py
+          rm -rf local-translation && mkdir -p local-translation
+          cp -r pyout/finder-translate local-translation/finder-translate
+          ls -la local-translation/finder-translate | head -20
+          # 모델 없이 켜 보면 '모델이 없다'고 답하고 끝나야 정상 (엔진이 실행되는지만 확인)
+          echo '{"id":1,"texts":["x"]}' | ./local-translation/finder-translate/finder-translate.exe ./no-model || true
+          rm -rf pyout pybuild
 
-      - name: 진짜로 번역되는지 확인
-        run: |
-          set -e
-          OUT=$(printf '%s\n' '{"id":1,"texts":["Hello, how are you?","This browser translates web pages on your own computer."]}' | python translation-worker.py model)
-          echo "$OUT"
-          echo "$OUT" | grep -q '"ready": true'
-          echo "$OUT" | grep -q '"out"'
+      - name: 설치 파일 만들기
+        run: npx electron-builder --win nsis --publish never
 
-      - name: 묶어서 Release 에 올리기
+      - name: Release 올리기 (초안으로 올린 뒤, 파일 3개가 다 올라가면 공개)
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -e
-          (cd model && zip -r -q ../finder-translate-model.zip .)
-          sha256sum finder-translate-model.zip | cut -d' ' -f1 > finder-translate-model.zip.sha256
-          ls -la finder-translate-model.zip
-          if gh release view translate-model-1 >/dev/null 2>&1; then gh release delete translate-model-1 --yes --cleanup-tag; fi
-          gh release create translate-model-1 --title "Finder 번역 모델 (Finder 가 자동으로 받아요)" \
-            --notes "Paticle Finder 페이지 번역(영어→한국어)용 모델이에요. 직접 받을 필요 없이 Finder 가 처음 번역할 때 자동으로 받아요. 모델: OPUS-MT (Helsinki-NLP/opus-mt-tc-big-en-ko), University of Helsinki, CC BY 4.0" \
-            --prerelease --latest=false --target "$GITHUB_SHA" \
-            finder-translate-model.zip finder-translate-model.zip.sha256
-          echo "완료: translate-model-1"
+          V=$(node -p "require('./package.json').version")
+          ls -la dist
+          for f in "dist/PaticleFinder-Setup.exe" "dist/PaticleFinder-Setup.exe.blockmap" "dist/latest.yml"; do
+            [ -f "$f" ] || { echo "::error::$f 파일이 만들어지지 않았어요."; exit 1; }
+          done
+          gh release create "v$V" --draft --title "Paticle Finder $V" --notes "Paticle Finder $V" --target "$GITHUB_SHA"
+          gh release upload "v$V" "dist/PaticleFinder-Setup.exe" "dist/PaticleFinder-Setup.exe.blockmap" "dist/latest.yml" --clobber
+          gh release edit "v$V" --draft=false --latest
+          echo "완료: v$V 공개"
+
+      # ---- Microsoft Store 용 패키지 (실패해도 위의 설치 파일 · Release 에는 영향 없음) ----
+      - name: Microsoft Store 용 그림 만들기
+        continue-on-error: true
+        run: |
+          pip install pillow
+          python make-appx-assets.py
+
+      - name: Microsoft Store 용 패키지(.appx) 만들기
+        continue-on-error: true
+        run: npx electron-builder --win appx --publish never
+
+      - name: Store 용 패키지를 내려받을 수 있게 저장 (이 실행 화면 맨 아래 Artifacts)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: PaticleFinder-Store
+          path: |
+            dist/*.appx
+            dist/*.msix
+          if-no-files-found: error
