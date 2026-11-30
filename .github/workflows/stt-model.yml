@@ -1,0 +1,73 @@
+# Paticle Finder 회의 받아쓰기 모델 만들기 — 처음 한 번만 실행하면 된다.
+# 쓰는 법: GitHub 저장소 → Actions → "Paticle Finder 받아쓰기 모델 만들기 (처음 한 번만)" → Run workflow
+#
+# OpenAI Whisper small (MIT 라이선스)을 빠르고 가벼운 형식(CTranslate2 int8, 약 245MB)으로 바꿔서 Release "stt-model-1" 에 올린다.
+# 왜 small 인가: tiny · base 는 한국어를 자주 틀리고(받침, 외래어), medium 이상은 700MB 가 넘고 CPU 에서 회의 속도를 못 따라간다.
+#               small int8 은 일반 노트북 CPU 에서 20초 소리를 몇 초 안에 글로 바꾸고, 한국어 정확도가 회의록에 쓸 만하다.
+# Finder 는 처음 받아쓰기를 켤 때 이 파일을 한 번 받아 사용자 폴더에 풀어 두고, 그 뒤로는 인터넷 없이 받아쓴다.
+# 이 Release 는 '사전 공개(Pre-release)'라서 Finder 자동 업데이트(Latest)에는 영향이 없다.
+name: Paticle Finder 받아쓰기 모델 만들기 (처음 한 번만)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@v4
+
+      - name: Python 준비
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 변환 도구 설치
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install ctranslate2 transformers faster-whisper
+          sudo apt-get update -y && sudo apt-get install -y espeak-ng ffmpeg
+
+      - name: 모델 받아서 바꾸기
+        run: |
+          set -e
+          ct2-transformers-converter --model openai/whisper-small --output_dir model --quantization int8 --copy_files tokenizer.json preprocessor_config.json
+          python - <<'PY'
+          import json
+          json.dump({'model': 'openai/whisper-small (CTranslate2 int8)', 'license': 'MIT', 'by': 'OpenAI Whisper'}, open('model/manifest.json', 'w'), ensure_ascii=False)
+          PY
+          ls -la model
+
+      - name: 진짜로 받아쓰는지 확인
+        run: |
+          set -e
+          espeak-ng -v ko -s 140 -w ko.wav "안녕하세요. 오늘 회의를 시작하겠습니다."
+          ffmpeg -loglevel error -y -i ko.wav -ar 16000 -ac 1 -f s16le ko.pcm
+          python - <<'PY' > req.jsonl
+          import base64, json
+          print(json.dumps({'id': 1, 'pcm': base64.b64encode(b'\x00\x00' * 16000).decode()}))
+          print(json.dumps({'id': 2, 'pcm': base64.b64encode(open('ko.pcm', 'rb').read()).decode(), 'lang': 'ko'}))
+          PY
+          OUT=$(python stt-worker.py model < req.jsonl)
+          echo "$OUT"
+          # 엔진이 모델을 불러오고 오류 없이 답하면 통과. 합성 목소리라 글자가 조금 틀릴 수 있어서 '회의' 가 없으면 경고만 한다
+          echo "$OUT" | python -c "import sys,json; L=[json.loads(x) for x in sys.stdin if x.strip()]; assert L[0].get('ready'), L[0]; assert all('error' not in x for x in L[1:]), L; t=L[2].get('text',''); print('받아쓴 글:', t); print('' if '회의' in t else '::warning::합성 목소리 받아쓰기에 회의 가 없어요: ' + t)"
+
+      - name: 묶어서 Release 에 올리기
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          (cd model && zip -r -q ../finder-stt-model.zip .)
+          sha256sum finder-stt-model.zip | cut -d' ' -f1 > finder-stt-model.zip.sha256
+          ls -la finder-stt-model.zip
+          if gh release view stt-model-1 >/dev/null 2>&1; then gh release delete stt-model-1 --yes --cleanup-tag; fi
+          gh release create stt-model-1 --title "Finder 받아쓰기 모델 (Finder 가 자동으로 받아요)" \
+            --notes "Paticle PersonChat 회의 받아쓰기용 모델이에요. 직접 받을 필요 없이 Finder 에서 받아쓰기 모델 내려받기를 누르면 받아요. 모델: OpenAI Whisper small (MIT), CTranslate2 int8 변환" \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            finder-stt-model.zip finder-stt-model.zip.sha256
+          echo "완료: stt-model-1"
