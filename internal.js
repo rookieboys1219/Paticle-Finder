@@ -249,7 +249,7 @@ function ntLook(N) {
 }
 function ntPanel() {
   const P = $('#ntpanel'), N = NTS || {};
-  const BGS = [['none', '기본'], ['aurora', '오로라'], ['sunset', '노을'], ['ocean', '바다'], ['forest', '숲'], ['night', '밤'], ['paper', '종이']];
+  const BGS = [['none', '기본'], ['aurora', '오로라'], ['sunset', '노을'], ['ocean', '바다'], ['forest', '숲'], ['night', '밤'], ['paper', '종이'], ['alpine', '빙하 호수'], ['dunes', '붉은 사구'], ['cove', '비취빛 해안'], ['flight', '비행'], ['blue', '블루'], ['hill', '언덕']];
   P.innerHTML = `<header><b>새 탭 꾸미기</b><button type="button" class="tx" id="ntpx" title="닫기">${IC.x}</button></header>
     <h4>배경</h4><div class="bgs">${BGS.map(([k, n]) => `<button type="button" class="bgsw bg-${k}${N.bg === k ? ' on' : ''}" data-bg="${k}" title="${n}"><span>${n}</span></button>`).join('')}
       <button type="button" class="bgsw pick${N.bg === 'img' ? ' on' : ''}" id="bgpick" title="사진 고르기"><span>사진 고르기</span></button></div>
@@ -792,7 +792,8 @@ function fdHomeApply0(H, d, N, RL) {
   clearInterval(FDH.clockT);
   document.body.classList.remove('fdbg', 'fdtone-light', 'fdtone-dark');
   ['--fd1', '--fd2', '--fddim'].forEach(v => document.body.style.removeProperty(v));
-  const useBg = H && H.bg && H.bg.type !== 'none', useW = H && H.widgets && H.widgets.length;
+  const photoTheme = ['alpine', 'dunes', 'cove', 'flight', 'blue', 'hill'].includes(N.bg);
+  const useBg = !photoTheme && H && H.bg && H.bg.type !== 'none', useW = H && H.widgets && H.widgets.length;
   if (useBg) {
     const b = H.bg; document.body.className = document.body.className.replace(/\bbg-\S+/g, '').replace(/\bhasbg\b/, '').trim(); document.body.classList.add('fdbg', 'fdtone-' + (b.tone || 'dark'));
     document.body.style.setProperty('--fd1', b.c1); document.body.style.setProperty('--fd2', b.type === 'gradient' ? b.c2 : b.c1);

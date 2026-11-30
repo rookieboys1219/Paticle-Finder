@@ -17,11 +17,12 @@ if (hello && hello.ok) {
     onShare: fn => { if (typeof fn === 'function') ipcRenderer.on('pc:share', (_e, u) => fn(String(u || ''))); },
     panels: { list: () => call('panels'), open: id => call('panel-open', String(id || '')) },
     mail: hello.secure ? {
+      sentFolder: true,
       accounts: () => call('mail-accounts'),
       add: o => call('mail-add', plain(o)),
       remove: id => call('mail-remove', String(id || '')),
       list: (id, o) => call('mail-list', String(id || ''), plain(o)),
-      get: (id, uid) => call('mail-get', String(id || ''), +uid || 0),
+      get: (id, uid, options) => call('mail-get', String(id || ''), +uid || 0, plain(options)),
       send: (id, o) => call('mail-send', String(id || ''), plain(o)),
     } : null,
     stt: {

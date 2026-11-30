@@ -564,7 +564,7 @@ function sideMenu(W, pos) {
 
 /* ---------------- Finder 안쪽 화면: finder://settings · history · bookmarks ---------------- */
 const INTERNAL = { together: 'together.html', capture: 'capture.html', settings: 'settings.html', history: 'library.html', bookmarks: 'library.html', library: 'library.html', fdevelop: 'fdevelop.html', newtab: 'newtab.html', tasks: 'tasks.html', tools: 'tools.html', inspect: 'inspect.html' };
-const INTERNAL_ASSETS = { '/fdevelop-pro.js': 'fdevelop-pro.js', '/boost-ui.js': 'boost-ui.js', '/boost.css': 'boost.css', '/libclips.js': 'libclips.js', '/inspect.js': 'inspect.js', '/inspect.css': 'inspect.css', '/fdevelop.js': 'fdevelop.js', '/fdevelop.css': 'fdevelop.css', '/fdevelop-logo.png': 'fdevelop-logo.png', '/fdevelop-icon.png': 'fdevelop-icon.png', '/together.js': 'together.js', '/capture.js': 'capture.js', '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
+const INTERNAL_ASSETS = { '/theme-flight.jpg': 'theme-flight.jpg', '/theme-blue.jpg': 'theme-blue.jpg', '/theme-hill.jpg': 'theme-hill.jpg', '/theme-alpine.jpg': 'theme-alpine.jpg', '/theme-dunes.jpg': 'theme-dunes.jpg', '/theme-cove.jpg': 'theme-cove.jpg', '/fdevelop-pro.js': 'fdevelop-pro.js', '/boost-ui.js': 'boost-ui.js', '/boost.css': 'boost.css', '/libclips.js': 'libclips.js', '/inspect.js': 'inspect.js', '/inspect.css': 'inspect.css', '/fdevelop.js': 'fdevelop.js', '/fdevelop.css': 'fdevelop.css', '/fdevelop-logo.png': 'fdevelop-logo.png', '/fdevelop-icon.png': 'fdevelop-icon.png', '/together.js': 'together.js', '/capture.js': 'capture.js', '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
 const INTERNAL_TITLE = { together: '화면 참여', capture: '캡처 편집', settings: '설정', history: '보관함', bookmarks: '보관함', library: '보관함', newtab: '새 탭', tasks: '작업 관리자', tools: '도구함', inspect: 'fDevelop 검사' };
 function serveInternal(req) {
   let u; try { u = new URL(req.url); } catch (e) { return new Response('', { status: 400 }); }
@@ -709,7 +709,7 @@ intHandle('newtab', () => {
   return { tiles, bookmarks, engine: (ENGINES[DB.settings.search] || ENGINES.paticle).name };
 });
 /* 새 탭 꾸미기: 배경(색·사진), 시계, 날씨, 내 바로가기. 날씨는 고른 도시 이름·좌표만 Open-Meteo 에 보내 받아 온다 (켰을 때만) */
-const NT_BG = ['none', 'aurora', 'sunset', 'ocean', 'forest', 'night', 'paper'];
+const NT_BG = ['none', 'aurora', 'sunset', 'ocean', 'forest', 'night', 'paper', 'alpine', 'dunes', 'cove', 'flight', 'blue', 'hill'];
 intHandle('nt-state', () => { DB.nt.pins.forEach(p => { if (!(DB.icons[iconHost(p.url)] || {}).d) { try { fetchMissingIcon(new URL(p.url).origin); } catch (e) {} } }); return ({ ...DB.nt, pins: DB.nt.pins.map(p => ({ ...p, icon: (DB.icons[iconHost(p.url)] || {}).d || '' })), drawer: DB.drawer.slice(0, 12) }); });
 intHandle('nt-set', (T, patch) => {
   patch = patch || {};

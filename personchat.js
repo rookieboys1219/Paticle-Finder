@@ -150,6 +150,13 @@ module.exports = function setupPersonChat(ctx) {
   const accPublic = a => ({ id: a.id, address: a.address, label: a.label || a.address, imapHost: a.imapHost, smtpHost: a.smtpHost });
   function accAuth(a) { return { user: a.user || a.address, pass: safeStorage.decryptString(Buffer.from(a.enc, 'base64')) }; }
   const mailErr = e => { const m = String((e && (e.responseText || e.message)) || e || ''); if (/auth|credential|login|password|AUTHENTICATIONFAILED/i.test(m)) return '로그인하지 못했어요. 주소와 앱 비밀번호를 확인해 주세요.'; if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|timeout/i.test(m)) return '메일 서버에 연결하지 못했어요. 서버 주소를 확인해 주세요.'; if (/Cannot find module/i.test(m)) return '이 버전에는 외부 메일 기능이 들어 있지 않아요.'; return m.slice(0, 200) || '알 수 없는 오류예요.'; };
+  function smtp(a) {
+    const port = a.smtpPort || 465;
+    return require('nodemailer').createTransport({
+      host: a.smtpHost, port, secure: port === 465, requireTLS: port === 587,
+      auth: accAuth(a), connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000
+    });
+  }
   async function imap(a, fn) {
     const { ImapFlow } = require('imapflow');
     const c = new ImapFlow({ host: a.imapHost, port: a.imapPort || 993, secure: true, auth: accAuth(a), logger: false, socketTimeout: 30000, greetingTimeout: 15000, connectionTimeout: 15000 });
@@ -166,37 +173,59 @@ module.exports = function setupPersonChat(ctx) {
     if (!ADDR_RE.test(address)) return { ok: false, msg: '메일 주소를 확인해 주세요.' };
     if (!password || password.length > 256) return { ok: false, msg: '앱 비밀번호를 넣어 주세요.' };
     if (!HOST_RE.test(imapHost) || !HOST_RE.test(smtpHost)) return { ok: false, msg: '서버 주소를 확인해 주세요. (예: imap.gmail.com)' };
-    const list = accLoad(); if (list.length >= 8) return { ok: false, msg: '메일 계정은 8개까지 연결할 수 있어요.' };
-    const a = { id: require('crypto').randomBytes(8).toString('hex'), address, label: address, imapHost, imapPort: 993, smtpHost, smtpPort: 465, enc: safeStorage.encryptString(password.replace(/\s+/g, '')).toString('base64'), ts: Date.now() };
-    try { await imap(a, async c => { const l = await c.getMailboxLock('INBOX'); l.release(); }); } catch (e) { return { ok: false, msg: mailErr(e) }; }
+    const smtpPort = Number(o.smtpPort || 465);
+    if (![465, 587].includes(smtpPort)) return { ok: false, msg: '보내는 서버 포트를 확인해 주세요.' };
+    const user = String(o.user || address).trim();
+    if (!user || user.length > 254) return { ok: false, msg: '로그인 아이디를 확인해 주세요.' };
+    const a = { address, user, label: address, imapHost, imapPort: 993, smtpHost, smtpPort,
+      enc: safeStorage.encryptString(password).toString('base64'), ts: Date.now() };
+    try { await imap(a, async c => { const lock = await c.getMailboxLock('INBOX'); lock.release(); }); }
+    catch (e) { return { ok: false, msg: '받는 서버 · ' + mailErr(e) }; }
+    const transport = smtp(a);
+    try { await transport.verify(); }
+    catch (e) { return { ok: false, msg: '보내는 서버 · ' + mailErr(e) }; }
+    finally { transport.close(); }
+    const list = accLoad(), existing = list.find(x => x.address === address);
+    if (!existing && list.length >= 8) return { ok: false, msg: '메일 계정은 8개까지 연결할 수 있어요.' };
+    a.id = existing ? existing.id : require('crypto').randomBytes(8).toString('hex');
     accSave(list.filter(x => x.address !== address).concat(a));
     return { ok: true, id: a.id };
   });
   handle('mail-remove', id => { accSave(accLoad().filter(a => a.id !== String(id))); return true; });
+  async function mailboxPath(client, folder) {
+    if (!folder || folder === 'in') return 'INBOX';
+    if (folder !== 'out') throw new Error('지원하지 않는 메일함이에요.');
+    const boxes = (await client.list()).filter(box => !box.flags?.has('\\Noselect'));
+    const sent = boxes.find(box => box.specialUse === '\\Sent') ||
+      boxes.find(box => ['sent', 'sent items', 'sent mail', '보낸메일함', '보낸 편지함'].includes(String(box.name).toLowerCase()));
+    if (!sent) throw new Error('이 서버에서 보낸 메일함을 찾지 못했어요.');
+    return sent.path;
+  }
   handle('mail-list', async (id, o) => {
     const a = accOf(id); if (!a) throw new Error('없는 계정이에요.');
     const limit = Math.max(1, Math.min(100, +(o && o.limit) || 40));
     try {
       return await imap(a, async c => {
-        const lock = await c.getMailboxLock('INBOX'), out = [];
+        const lock = await c.getMailboxLock(await mailboxPath(c, o && o.folder)), out = [];
         try {
           const total = c.mailbox.exists || 0; if (!total) return [];
           for await (const m of c.fetch(Math.max(1, total - limit + 1) + ':*', { envelope: true, flags: true, internalDate: true, uid: true })) {
             const env = m.envelope || {}, f = (env.from || [])[0] || {}, t = (env.to || [])[0] || {};
-            out.push({ uid: m.uid, from: String(f.address || '').slice(0, 200), fromName: String(f.name || '').slice(0, 120), to: String(t.address || a.address).slice(0, 200), subject: String(env.subject || '').slice(0, 300), ts: +new Date(env.date || m.internalDate || 0) || 0, seen: !!(m.flags && m.flags.has('\\Seen')) });
+            out.push({ uid: m.uid, validity: String(c.mailbox.uidValidity || ''), from: String(f.address || '').slice(0, 200), fromName: String(f.name || '').slice(0, 120), to: String(t.address || a.address).slice(0, 200), subject: String(env.subject || '').slice(0, 300), ts: +new Date(env.date || m.internalDate || 0) || 0, seen: !!(m.flags && m.flags.has('\\Seen')) });
           }
         } finally { lock.release(); }
         return out.sort((x, y) => y.ts - x.ts);
       });
     } catch (e) { throw new Error(mailErr(e)); }
   });
-  handle('mail-get', async (id, uid) => {
+  handle('mail-get', async (id, uid, o) => {
     const a = accOf(id); if (!a) throw new Error('없는 계정이에요.');
     uid = +uid; if (!(uid > 0)) throw new Error('bad uid');
     try {
       return await imap(a, async c => {
-        const lock = await c.getMailboxLock('INBOX');
+        const lock = await c.getMailboxLock(await mailboxPath(c, o && o.folder));
         try {
+          if (o?.validity && String(c.mailbox.uidValidity) !== o.validity) throw new Error('메일함이 변경됐어요. 새로고침한 뒤 다시 열어 주세요.');
           const m = await c.fetchOne(String(uid), { source: true }, { uid: true });
           if (!m || !m.source) throw new Error('메일을 찾지 못했어요.');
           if (m.source.length > 25 * 1024 * 1024) throw new Error('메일이 너무 커서 열지 못했어요.');
@@ -214,7 +243,7 @@ module.exports = function setupPersonChat(ctx) {
     if (!to.length) throw new Error('받는 사람 주소를 확인해 주세요.');
     const html = String(o.html || '').slice(0, 500000), subject = String(o.subject || '').replace(/[\r\n]+/g, ' ').slice(0, 300);
     try {
-      const t = require('nodemailer').createTransport({ host: a.smtpHost, port: a.smtpPort || 465, secure: true, auth: accAuth(a), connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000 });
+      const t = smtp(a);
       const atts = (Array.isArray(o.atts) ? o.atts : []).filter(x => x && /^data:[\w.+-]+\/[\w.+-]+;base64,/.test(String(x.dataUrl || ''))).slice(0, 20);
       if (atts.reduce((n, x) => n + String(x.dataUrl).length * 0.75, 0) > 15 * 1024 * 1024) throw new Error('첨부 파일은 모두 합쳐 15MB 까지 보낼 수 있어요.');
       await t.sendMail({ from: a.address, to, subject, html, attachments: atts.map(x => ({ filename: String(x.name || 'file').slice(0, 200), path: String(x.dataUrl) })), text: html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') });
