@@ -1,0 +1,21 @@
+/* 0.7 강화 화면 (boost-ui.js) */
+.bst-card{ margin-top:14px; }
+.bst-range{ width:140px; }
+.bst-num{ min-width:24px; text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; }
+.bst-chk{ display:flex; align-items:center; gap:4px; color:var(--dim); font-size:13px; }
+.bst-out{ font:13px Consolas,'Cascadia Mono',monospace; width:min(320px,40vw); height:34px; padding:0 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); }
+.bst-res{ padding:4px 18px 14px; }
+.bst-res small{ color:var(--dim); }
+.bst-good{ color:#1f8a4c; } .bst-bad{ color:var(--red); }
+.bst-li{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:6px 0; border-top:1px solid var(--line); }
+.bst-li small{ color:var(--dim); }
+.bst-lsearch{ margin:0 0 12px; }
+.bst-search{ width:100%; height:38px; padding:0 12px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); font:inherit; }
+.bst-search:focus{ outline:0; border-color:var(--blue); }
+.bst-tags{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.row .bst-tags{ margin-top:0; }
+.bst-tag{ border:1px solid var(--line); background:var(--card); border-radius:12px; padding:1px 9px; font-size:12px; color:var(--dim); cursor:pointer; }
+.bst-tag.on{ border-color:var(--blue); color:var(--blue); background:var(--blue-bg); }
+.bst-tag.sm{ cursor:default; }
+.bst-h{ font-size:13px; color:var(--dim); font-weight:600; margin:16px 4px 8px; }
+.bst-empty{ color:var(--dim); text-align:center; padding:30px 0; }

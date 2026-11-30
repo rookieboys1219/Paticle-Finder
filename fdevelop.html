@@ -13,6 +13,7 @@
     <span class="tagline">in User, my Browser</span>
     <span class="grow"></span>
     <label class="live" title="고치는 대로 열려 있는 Finder 창에도 바로 보여 줘요 (저장하기 전까지 임시)"><input type="checkbox" id="live" checked><i></i>Finder 에서 바로 보기</label>
+    <button type="button" class="btn" id="btnstyles" title="다른 사람이 웹 아이디어스에 올린 스타일 보기"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>웹 아이디어스</button>
     <button type="button" class="btn" id="btnimport"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>불러오기</button>
     <button type="button" class="btn" id="btnexport"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>내보내기</button>
     <button type="button" class="btn" id="btnsave">저장</button>
@@ -26,7 +27,7 @@
       <ul id="presetlist"></ul>
     </aside>
     <main class="editor">
-      <div class="namebar"><input id="pname" maxlength="40" placeholder="스타일 이름" aria-label="스타일 이름"><span id="dirty" class="dirty" hidden>저장 안 함</span><span class="grow"></span><button type="button" class="btn sm ic" id="btnundo" disabled title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button type="button" class="btn sm ic" id="btnredo" disabled title="다시 하기 (Ctrl+Y)" aria-label="다시 하기"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button type="button" class="btn sm" id="btndup" title="이 스타일을 복사해서 새로 만들기">복제</button><button type="button" class="btn sm" id="btnhist" title="저장할 때마다 남긴 이전 모습">기록</button><button type="button" class="btn sm danger" id="btndel">지우기</button></div>
+      <div class="namebar"><input id="pname" maxlength="40" placeholder="스타일 이름" aria-label="스타일 이름"><span id="dirty" class="dirty" hidden>저장 안 함</span><span class="grow"></span><button type="button" class="btn sm ic" id="btnundo" disabled title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button type="button" class="btn sm ic" id="btnredo" disabled title="다시 하기 (Ctrl+Y)" aria-label="다시 하기"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button type="button" class="btn sm" id="btndup" title="이 스타일을 복사해서 새로 만들기">복제</button><button type="button" class="btn sm" id="btnshare" title="이 스타일을 웹 아이디어스에 올리기">공유</button><button type="button" class="btn sm" id="btnhist" title="저장할 때마다 남긴 이전 모습">기록</button><button type="button" class="btn sm danger" id="btndel">지우기</button></div>
       <div id="histp" class="histp" hidden></div>
       <nav class="etabs" role="tablist"><button type="button" data-et="theme" class="on" role="tab">테마</button><button type="button" data-et="toolbar" role="tab">단추 배치</button><button type="button" data-et="home" role="tab">홈 화면</button><button type="button" data-et="search" role="tab">검색</button><button type="button" data-et="dev" role="tab">개발자</button><button type="button" data-et="json" role="tab">JSON</button></nav>
       <section id="et-theme" class="epane"></section>
@@ -56,5 +57,6 @@
   </div>
   <div id="toast" role="status" hidden></div>
   <script src="fdevelop.js"></script>
+  <script src="fdevelop-pro.js"></script>
 </body>
 </html>

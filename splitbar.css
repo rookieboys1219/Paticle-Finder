@@ -1,0 +1,8 @@
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none}
+body.x{cursor:col-resize}
+body.y{cursor:row-resize}
+#line{position:fixed;background:transparent;transition:background-color .12s}
+body.x #line{top:0;bottom:0;left:50%;width:2px;transform:translateX(-50%)}
+body.y #line{left:0;right:0;top:50%;height:2px;transform:translateY(-50%)}
+body:hover #line,body.drag #line{background:#7b6cf6}
+body.drag #line{opacity:0}

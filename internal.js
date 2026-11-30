@@ -192,10 +192,16 @@ async function drawSync() {
   const sw = (id, on) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><i></i></label>`;
   const when = st.last ? new Date(st.last).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const err = st.err === 'login' ? 'Paticle에 로그인되어 있지 않아요. Finder에서 paticle.com을 열고 로그인해 주세요. (게스트는 동기화할 수 없어요)' : st.err;
-  c.innerHTML = `<div class="row"><span class="tx"><b>북마크와 설정 동기화</b><small>Finder에서 로그인한 Paticle 계정으로 북마크, 설정, 광고 차단 예외 사이트를 다른 PC의 Finder와 맞춰요. 방문 기록과 비밀번호는 올리지 않아요.</small></span>${sw('syncon', st.on)}</div>
-    ${st.on ? `<div class="row"><span class="tx"><b>${st.account ? esc(st.account) : '계정 확인 전'}</b><small>${st.busy ? '동기화하는 중…' : err ? esc(err) : when ? '마지막 동기화: ' + esc(when) : '아직 동기화하지 않았어요.'}</small></span><button class="btn" id="syncnow">지금 동기화</button></div>` : ''}`;
+  const what = Object.entries(st.labels || {}).map(([k, label]) => `<label class="opt"><input type="checkbox" data-syncwhat="${esc(k)}" ${st.what[k] !== false ? 'checked' : ''}>${esc(label)}</label>`).join('');
+  c.innerHTML = `<div class="row"><span class="tx"><b>계정 동기화</b><small>Finder에서 로그인한 Paticle 계정으로 북마크, 설정, fDevelop 스타일, 열린 탭 등을 다른 PC의 Finder와 맞춰요. 방문 기록, 비밀번호, 시크릿 창은 올리지 않아요.</small></span>${sw('syncon', st.on)}</div>
+    ${st.on ? `<div class="row"><span class="tx"><b>${st.account ? esc(st.account) : '계정 확인 전'}</b><small>${st.busy ? '동기화하는 중…' : err ? esc(err) : when ? '마지막 동기화: ' + esc(when) : '아직 동기화하지 않았어요.'}</small></span><button class="btn" id="syncnow">지금 동기화</button></div>
+    <div class="row"><span class="tx"><b>맞출 것</b><small>끈 항목은 이 컴퓨터에서 올리지도 받지도 않아요. 서버에 있던 다른 기기의 내용은 그대로 남아요.</small></span></div>
+    <div class="row syncwhat">${what}</div>
+    <div class="row"><span class="tx"><b>이 컴퓨터의 이름</b><small>다른 기기의 "이어 보기" 에 이 이름으로 보여요.</small></span><input class="in" id="devname" value="${esc(st.device || '')}" maxlength="40" aria-label="이 컴퓨터의 이름" spellcheck="false"><button class="btn" id="devsave">저장</button></div>` : ''}`;
   $('#syncon').addEventListener('change', async e => { await call('sync-set', e.target.checked); toast(e.target.checked ? '동기화를 켰어요. 잠시 뒤 맞춰져요.' : '동기화를 껐어요. 서버에 올린 내용은 그대로 남아 있어요.'); drawSync(); });
   const n = $('#syncnow'); if (n) n.addEventListener('click', async () => { await call('sync-now'); toast('동기화를 시작했어요.'); setTimeout(drawSync, 600); setTimeout(drawSync, 6000); });
+  c.querySelectorAll('[data-syncwhat]').forEach(x => x.addEventListener('change', async () => { await call('sync-what', x.dataset.syncwhat, x.checked); toast(x.checked ? '맞출 항목에 넣었어요.' : '이제 이 항목은 맞추지 않아요.'); }));
+  const ds = $('#devsave'); if (ds) ds.addEventListener('click', async () => { const v = await call('sync-device', $('#devname').value); $('#devname').value = v; toast('이 컴퓨터의 이름을 바꿨어요.'); });
 }
 async function drawPerms() {
   const c = $('#permcard'); if (!c) return;
@@ -571,7 +577,7 @@ function jumpHash() { const h = location.hash.slice(1); if (!/^[a-z0-9-]+$/.test
 addEventListener('hashchange', jumpHash);
 
 /* ---------------- 0.6 Aurora: 보관함 — 북마크 · 읽기 목록 · 형광펜 · 방문 기록 · 다운로드 ---------------- */
-var LIB_SECS = ['bookmarks', 'readlist', 'highlights', 'history', 'downloads'];
+var LIB_SECS = ['devices', 'clips', 'bookmarks', 'readlist', 'highlights', 'history', 'downloads'];
 var LIB = 'bookmarks', LQ = '';
 var LIC = { done: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>', undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
   folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>', retry: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8"/><path d="M20 3v5h-5"/></svg>' };
@@ -582,11 +588,14 @@ function libraryStart() {
   const h = location.hash.slice(1);
   LIB = LIB_SECS.includes(h) ? h : fromHost || 'bookmarks';
   historyWire(); bookmarksWire(); libWire();
+  devWire();
   addEventListener('hashchange', () => { const x = location.hash.slice(1); if (LIB_SECS.includes(x) && x !== LIB) { LIB = x; LQ = ''; libraryShow(); } });
   libraryShow();
 }
 function libraryShow(keep) {
   document.querySelectorAll('[data-lib]').forEach(a => { const on = a.dataset.lib === LIB; a.classList.toggle('on', on); a.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  if (LIB === 'clips' && window.libClips) return window.libClips(keep);
+  if (LIB === 'devices') return libDevices();
   if (LIB === 'bookmarks') return bookmarksPage(keep);
   if (LIB === 'history') return historyPage(keep);
   if (!keep) V.innerHTML = `<div class="tools"><div class="search">${IC.search}<input id="lq" placeholder="${{ readlist: '읽기 목록', highlights: '형광펜 · 메모', downloads: '다운로드' }[LIB]} 검색" value="${esc(LQ)}"></div>${LIB === 'downloads' ? '<button class="btn" id="dlclean">지운 파일 정리</button>' : ''}</div><div id="list"></div>`;
@@ -626,6 +635,25 @@ async function libDl() {
       ${d.state !== 'progressing' ? `<button class="ibtn danger" data-dlact="remove" data-id="${d.id}" title="목록에서 빼기">${IC.trash}</button>` : ''}</span></div>`;
   }
   $('#list').innerHTML = html + '</div>';
+}
+/* 0.7: 다른 기기의 탭 (계정 동기화로 받은 목록에서 이어 보기) */
+async function libDevices() {
+  const r = await call('remote-tabs');
+  const bar = `<div class="tools"><span class="tx devnote">${r.on ? '이 컴퓨터: ' + esc(r.me) + (r.last ? ' · 마지막 동기화 ' + esc(new Date(r.last).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : '') : ''}</span>${r.on ? '<button class="btn" id="devsync">지금 동기화</button>' : ''}</div>`;
+  if (!r.on) { V.innerHTML = emptyCard('계정 동기화를 켜면 다른 컴퓨터의 Finder 에서 열어 둔 탭을 여기서 이어 볼 수 있어요. 설정의 계정 동기화에서 켜 주세요.'); return; }
+  if (!r.devices.length) { V.innerHTML = bar + emptyCard(r.tabsOn ? '아직 다른 기기의 탭이 없어요. 다른 컴퓨터의 Finder 에서도 동기화와 "열린 탭" 을 켜 주세요.' : '이 컴퓨터는 열린 탭 맞추기를 꺼 두었어요. 설정의 계정 동기화에서 "열린 탭" 을 켜 주세요.'); return; }
+  const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
+  V.innerHTML = bar + r.devices.map(d => { const n = d.wins.reduce((a, L) => a + L.length, 0);
+    return `<div class="day">${esc(d.name)} · 탭 ${n}개 · ${esc(ago(d.ts))} <button class="btn" data-devall="${esc(d.id)}">모두 열기</button></div>` + d.wins.map((L, i) => `<div class="card">${d.wins.length > 1 ? `<div class="item read"><span class="tx"><small>창 ${i + 1}</small></span></div>` : ''}${L.map(x => `<div class="item"><span class="lt">${esc(letter(x.u))}</span><span class="tx" data-devopen="${esc(x.u)}"><b>${esc(x.t || x.u)}</b><small>${esc(host(x.u))}</small></span></div>`).join('')}</div>`).join(''); }).join('');
+  libDevices.data = r;
+}
+function devWire() {
+  V.addEventListener('click', async e => {
+    if (LIB !== 'devices') return;
+    const o = e.target.closest('[data-devopen]'); if (o) { call('open', o.dataset.devopen, true); return; }
+    const a = e.target.closest('[data-devall]'); if (a) { const d = ((libDevices.data || {}).devices || []).find(x => x.id === a.dataset.devall); if (!d) return; const all = d.wins.flat(); if (all.length > 20 && !confirm('탭 ' + all.length + '개를 열까요?')) return; for (const x of all) await call('open', x.u, true); toast('탭 ' + all.length + '개를 열었어요.'); return; }
+    if (e.target.closest('#devsync')) { await call('sync-now'); toast('동기화를 시작했어요. 잠시 뒤 새 목록을 보여 드려요.'); setTimeout(() => { if (LIB === 'devices') libraryShow(); }, 6000); }
+  });
 }
 function libWire() {
   const mine = () => ['readlist', 'highlights', 'downloads'].includes(LIB);
@@ -759,7 +787,7 @@ function fdTodo(el) {
   if (!fdTodo.bound && window.finderInt && finderInt.onTodo) { fdTodo.bound = 1; finderInt.onTodo(() => { const x = document.querySelector('[data-fdtodo]'); if (x) call('nt-todo').then(l => { FD_TODO = l || []; fdTodo.redraw && fdTodo.redraw(); }); }); }
   fdTodo.redraw = draw;
 }
-function fdHomeApply(H, d, N, RL) {
+function fdHomeApply0(H, d, N, RL) {
   const box = $('#fdh'), main = document.querySelector('.ntm'), bg = $('#ntbg');
   clearInterval(FDH.clockT);
   document.body.classList.remove('fdbg', 'fdtone-light', 'fdtone-dark');
@@ -822,4 +850,44 @@ function fdHomeApply(H, d, N, RL) {
   box.querySelectorAll('[data-fdsearch]').forEach(f => f.addEventListener('submit', e => { e.preventDefault(); const v = f.querySelector('input').value.trim(); if (v) call('go', v); }));
   const c2 = box.querySelector('#ntcust2'); if (c2) c2.addEventListener('click', () => { const P = $('#ntpanel'); if (P.hidden) ntPanel(); });
   const first = box.querySelector('[data-fdsearch] input'); if (first) setTimeout(() => first.focus(), 30);
+}
+
+/* ---- 0.7 Aurora 2: 새 탭 홈 여러 장 · 숨긴 위젯 빼기 · 위젯이 나타나는 움직임 (값은 fDevelop 스타일에서 온다) ---- */
+var FDP = { page: 0, n: 1, last: null, wired: false, wheelT: 0 };
+function fdHomeApply(H, d, N, RL) {
+  FDP.last = [H, d, N, RL];
+  var B = document.body;
+  B.classList.remove('fdm-fade', 'fdm-slide'); B.style.removeProperty('--fdmms');
+  if (!H) { FDP.n = 1; FDP.page = 0; fdPager(); return fdHomeApply0(H, d, N, RL); }
+  var pages = [{ widgets: H.widgets || [], stickers: H.stickers || [] }].concat(Array.isArray(H.pages) ? H.pages : []);
+  FDP.n = pages.length; if (FDP.page >= FDP.n) FDP.page = 0;
+  var pg = pages[FDP.page], vis = function (L) { return (L || []).filter(function (x) { return x && !x.hide; }); };
+  var mo = H.motion || {};
+  if (mo.widget === 'fade' || mo.widget === 'slide') { B.classList.add('fdm-' + mo.widget); B.style.setProperty('--fdmms', (+mo.ms || 0) + 'ms'); }
+  fdHomeApply0(Object.assign({}, H, { widgets: vis(pg.widgets), stickers: vis(pg.stickers) }), d, N, RL);
+  fdPager();
+}
+function fdGo(i, dir) {
+  if (FDP.n < 2 || !FDP.last) return;
+  i = (i + FDP.n) % FDP.n; if (i === FDP.page) return;
+  FDP.page = i;
+  var B = document.body; B.classList.remove('fdpg-next', 'fdpg-prev'); void B.offsetWidth; B.classList.add(dir < 0 ? 'fdpg-prev' : 'fdpg-next');
+  fdHomeApply.apply(null, FDP.last);
+}
+function fdPager() {
+  var nav = document.getElementById('fdpager');
+  if (FDP.n < 2) { if (nav) nav.remove(); return; }
+  if (!nav) { nav = document.createElement('nav'); nav.id = 'fdpager'; nav.setAttribute('aria-label', '홈 화면 장'); document.body.appendChild(nav); nav.addEventListener('click', function (e) { var b = e.target.closest('[data-fdpg]'); if (b) fdGo(+b.dataset.fdpg, +b.dataset.fdpg - FDP.page); }); }
+  nav.innerHTML = Array.from({ length: FDP.n }, function (_, i) { return '<button type="button" data-fdpg="' + i + '" class="' + (i === FDP.page ? 'on' : '') + '" aria-label="홈 ' + (i + 1) + '장"' + (i === FDP.page ? ' aria-current="page"' : '') + '></button>'; }).join('');
+  if (FDP.wired) return; FDP.wired = true;
+  addEventListener('keydown', function (e) {
+    if (FDP.n < 2) return;
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') && !(document.activeElement.closest && document.activeElement.closest('[data-fdsearch]') && !document.activeElement.value);
+    if (e.key === 'PageDown' || (e.ctrlKey && e.key === 'ArrowRight' && !typing)) { e.preventDefault(); fdGo(FDP.page + 1, 1); }
+    else if (e.key === 'PageUp' || (e.ctrlKey && e.key === 'ArrowLeft' && !typing)) { e.preventDefault(); fdGo(FDP.page - 1, -1); }
+  });
+  addEventListener('wheel', function (e) {
+    if (FDP.n < 2 || Math.abs(e.deltaX) < 30 || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 1.5 || Date.now() - FDP.wheelT < 600) return;
+    FDP.wheelT = Date.now(); fdGo(FDP.page + (e.deltaX > 0 ? 1 : -1), e.deltaX > 0 ? 1 : -1);
+  }, { passive: true });
 }

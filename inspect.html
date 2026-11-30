@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fDevelop 검사</title>
+<link rel="stylesheet" href="inspect.css">
+</head>
+<body>
+  <header class="top">
+    <img src="fdevelop-icon.png" alt="">
+    <div class="who"><b id="t-title">fDevelop 검사</b><span id="t-url"></span></div>
+    <button id="again" class="btn ghost" type="button">다시 읽기</button>
+  </header>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="검사 종류"></nav>
+  <main id="view"></main>
+  <div id="toast" role="status" hidden></div>
+  <script src="inspect.js"></script>
+</body>
+</html>

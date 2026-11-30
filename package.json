@@ -1,7 +1,7 @@
 {
   "name": "paticle-finder",
   "productName": "Paticle Finder",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Paticle 전용 브라우저 - 모든 사이트를 Paticle 과 함께",
   "main": "main.js",
   "author": "Breaks Ideas Corp.",
@@ -48,7 +48,27 @@
       "fdevelop.js",
       "fdevelop.css",
       "fdevelop-logo.png",
-      "fdevelop-icon.png"
+      "fdevelop-icon.png",
+      "personchat.js",
+      "personchat-preload.js",
+      "devkit.js",
+      "inspect.html",
+      "inspect.js",
+      "inspect.css",
+      "personchat-icon.png",
+      "tabkit.js",
+      "splitbar.html",
+      "splitbar.js",
+      "splitbar.css",
+      "splitbar-preload.js",
+      "libclips.js",
+      "boost.js",
+      "boost-ui.js",
+      "boost.css",
+      "boost-rec.html",
+      "boost-rec-preload.js",
+      "fdevelop-pro.js",
+      "stt.js"
     ],
     "directories": {
       "output": "dist",
@@ -110,13 +130,20 @@
       {
         "from": "local-translation",
         "to": "local-translation"
+      },
+      {
+        "from": "local-stt",
+        "to": "local-stt"
       }
     ]
   },
   "dependencies": {
-    "electron-updater": "^6.8.11",
     "@ghostery/adblocker-electron": "^2.20.3",
     "@mozilla/readability": "^0.6.0",
+    "electron-updater": "^6.8.11",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.0",
+    "nodemailer": "^10.6.1",
     "qrcode": "^1.5.4"
   }
 }

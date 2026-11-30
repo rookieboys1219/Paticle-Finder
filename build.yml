@@ -57,6 +57,21 @@ jobs:
           echo '{"id":1,"texts":["x"]}' | ./local-translation/finder-translate/finder-translate.exe ./no-model || true
           rm -rf pyout pybuild
 
+      # ---- 회의 받아쓰기 엔진: stt-worker.py 를 finder-stt.exe 로 만들어 설치 파일 안에 넣는다 ----
+      # (받아쓰기 모델은 넣지 않는다. Finder 가 처음 받아쓰기 모델을 받을 때 Release "stt-model-1" 에서 한 번 받는다)
+      - name: 받아쓰기 엔진 만들기 (finder-stt.exe)
+        shell: bash
+        run: |
+          set -e
+          pip install faster-whisper pyinstaller
+          pyinstaller --noconfirm --onedir --name finder-stt --distpath pyout --workpath pybuild --specpath pybuild --collect-all ctranslate2 --collect-all faster_whisper --collect-all onnxruntime --collect-all tokenizers --collect-all av stt-worker.py
+          rm -rf local-stt && mkdir -p local-stt
+          cp -r pyout/finder-stt local-stt/finder-stt
+          ls -la local-stt/finder-stt | head -20
+          # 모델 없이 켜 보면 '모델이 없다'고 답하고 끝나야 정상 (엔진이 실행되는지만 확인)
+          echo '{"id":1,"pcm":""}' | ./local-stt/finder-stt/finder-stt.exe ./no-model || true
+          rm -rf pyout pybuild
+
       - name: 설치 파일 만들기
         run: npx electron-builder --win nsis --publish never
 

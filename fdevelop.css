@@ -370,3 +370,35 @@ textarea.code:focus{ outline:none; border-color:var(--pri); }
 .ovl li:last-child{ border-bottom:0; } .ovl li b{ font-size:13px; margin-right:4px; } .ovl li.off{ opacity:.55; }
 .ovl li.ask [data-ovclr]{ color:#b42318; background:#fde8e7; }
 .bdg{ font-size:11px; padding:1px 6px; border-radius:4px; background:var(--soft); color:var(--dim); }
+
+/* ---- 0.7 Aurora 2: 디자인 토큰 · 움직임 · 홈 여러 장 · 레이어 · 버전 비교 (fdevelop-pro.js) ---- */
+.pr-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.pr-name{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--dim,#646b7a)}
+.pr-name .win{max-width:220px}
+.pr-h4{margin:12px 0 4px;font-size:12px;font-weight:600;color:var(--dim,#646b7a)}
+.pr-list{list-style:none;margin:0;padding:0;border:1px solid var(--line,#e3e6ee);border-radius:6px}
+.pr-list li{display:flex;align-items:center;gap:2px;padding:3px 6px;border-bottom:1px solid var(--line,#e3e6ee);font-size:13px}
+.pr-list li:last-child{border-bottom:0}
+.pr-list li.hid .ln{opacity:.45;text-decoration:line-through}
+.pr-list .ln{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pr-list .ibtn.on{color:var(--blue,#5a5cf6)}
+.pr-list .grow,.pr-row .grow{flex:1}
+.pr-tok{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px}
+.pr-tok li{display:flex;gap:6px;align-items:center}
+.pr-tok input[type=color]{width:30px;height:26px;padding:0;border:1px solid var(--line,#e3e6ee);border-radius:4px;background:none}
+.pr-tok .win{flex:1;min-width:0;max-width:200px}
+.pr-tok code{font:11px Consolas,monospace;color:var(--dim,#646b7a);width:62px}
+.pr-num label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim,#646b7a);margin-right:14px}
+.pr-num b{font-weight:500;min-width:44px;color:var(--ink,#1f2330)}
+.pr-refs{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+.pr-refs label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--dim,#646b7a)}
+.pr-refs select{height:28px;border:1px solid var(--line,#e3e6ee);border-radius:5px;background:var(--card,#fff);color:inherit}
+.pr-mrow{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:13px}
+.pr-mrow>span{width:96px;color:var(--dim,#646b7a)}
+.pr-pick{display:inline-flex;gap:3px;align-items:center;font-size:12px;color:var(--dim,#646b7a);margin:0 6px}
+.pr-hbar{display:flex;gap:8px;align-items:center;margin-top:8px}
+.pr-diff{margin-top:10px;border-top:1px solid var(--line,#e3e6ee);padding-top:8px;max-height:320px;overflow:auto}
+.pr-diff table{width:100%;border-collapse:collapse;font-size:12px}
+.pr-diff th,.pr-diff td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line,#e3e6ee);vertical-align:top;word-break:break-word}
+.pr-diff th{color:var(--dim,#646b7a);font-weight:500}
+.pr-sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.15)}

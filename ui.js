@@ -454,22 +454,30 @@ const MI = {
   go: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
 };
 let mediaSeq = 0;
+const mtm = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 async function drawMedia() {
+  if (ML.querySelector('input[type=range]:active')) return;   // 위치를 끄는 동안은 다시 그리지 않는다
   const my = ++mediaSeq, list = await F.media(); if (my !== mediaSeq) return;
   ML.innerHTML = list.length ? list.map(m => {
     const st = m.st || {};
     const rate = st.rate || 1;
-    return `<li data-id="${m.id}"><div class="mt">${m.fav ? `<img src="${esc(m.fav)}" alt="">` : ''}<b title="${esc(m.title)}">${esc(m.title)}</b><button class="ib sm" data-m="go" title="이 탭으로 가기">${MI.go}</button></div>
+    return `<li data-id="${m.id}" data-win="${+m.win || 0}"><div class="mt">${m.fav ? `<img src="${esc(m.fav)}" alt="">` : ''}<b title="${esc(m.title)}">${esc(m.title)}</b>${m.other ? '<span class="mw">다른 창</span>' : ''}<button class="ib sm" data-m="go" title="이 탭으로 가기">${MI.go}</button></div>
+      ${m.st && st.d > 0 ? `<div class="mpos"><input type="range" min="0" max="${st.d}" step="1" value="${Math.min(st.d, st.t || 0)}" data-m="seekto" aria-label="재생 위치"><span>${mtm(st.t)} / ${mtm(st.d)}</span></div>` : ''}
       <div class="mc">${m.st ? `<button class="ib sm" data-m="seek" data-v="-10" title="10초 뒤로">${MI.back}</button><button class="ib mplay" data-m="toggle" title="${st.paused ? '재생' : '멈춤'}">${st.paused ? MI.play : MI.pause}</button><button class="ib sm" data-m="seek" data-v="10" title="10초 앞으로">${MI.fwd}</button>
         ${st.video ? `<button class="ib sm${st.pip ? ' on' : ''}" data-m="pip" title="화면 속 화면">${MI.pip}</button>` : ''}
         <select data-m="rate" title="재생 속도">${[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3].map(r => `<option value="${r}" ${Math.abs(r - rate) < 0.01 ? 'selected' : ''}>${r}배</option>`).join('')}</select>` : '<small>이 사이트의 재생기는 직접 조작해 주세요. (다른 사이트 영상을 넣은 페이지)</small>'}
         <button class="ib sm" data-m="mute" title="${m.muted ? '소리 켜기' : '소리 끄기'}">${m.muted ? IC.mute : IC.snd}</button></div></li>`;
-  }).join('') : '<li class="me">재생 중인 영상·소리가 없어요.</li>';
+  }).join('') : '<li class="me">재생 중인 영상 · 소리가 없어요.</li>';
   ML.querySelectorAll('img').forEach(i => i.addEventListener('error', () => i.remove()));
+  $('mpall').disabled = !list.some(m => m.st && !m.st.paused);
 }
+const mpOf = el => { const li = el.closest('li'); return { id: +li.dataset.id, win: +li.dataset.win || 0 }; };
 $('media').addEventListener('click', () => { if (MP.hidden) { MP.hidden = false; setOverlay(); drawMedia(); } else { MP.hidden = true; setOverlay(); } });
-ML.addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (!b) return; const id = +b.closest('li').dataset.id; F.send('media-act', { id, act: b.dataset.m, v: +b.dataset.v || 0 }); if (b.dataset.m === 'go') { MP.hidden = true; setOverlay(); } else setTimeout(drawMedia, 250); });
-ML.addEventListener('change', e => { const s = e.target.closest('select[data-m]'); if (s) F.send('media-act', { id: +s.closest('li').dataset.id, act: 'rate', v: +s.value }); });
+ML.addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (!b) return; F.send('media-act', { ...mpOf(b), act: b.dataset.m, v: +b.dataset.v || 0 }); if (b.dataset.m === 'go') { MP.hidden = true; setOverlay(); } else setTimeout(drawMedia, 250); });
+ML.addEventListener('change', e => { const s = e.target.closest('[data-m]'); if (!s) return; if (s.dataset.m === 'rate') F.send('media-act', { ...mpOf(s), act: 'rate', v: +s.value }); else if (s.dataset.m === 'seekto') { F.send('media-act', { ...mpOf(s), act: 'seekto', v: +s.value }); setTimeout(drawMedia, 250); } });
+ML.addEventListener('input', e => { const s = e.target.closest('input[data-m="seekto"]'); if (s) s.nextElementSibling.textContent = mtm(+s.value) + ' / ' + mtm(+s.max); });
+$('mpall').addEventListener('click', () => { F.send('media-act', { act: 'pause-all' }); setTimeout(drawMedia, 300); });
+setInterval(() => { if (!MP.hidden) drawMedia(); }, 1000);   // 열려 있는 동안 재생 위치를 따라간다
 document.addEventListener('mousedown', e => { if (!MP.hidden && !MP.contains(e.target) && !e.target.closest('#media')) { MP.hidden = true; setOverlay(); } });
 
 /* ---------- 보내기: 휴대폰(QR) · Chat Space · Bang 메모 ---------- */
@@ -749,8 +757,8 @@ function fdevUi(p) {
   FD_KW = (p && p.dev && p.dev.keywords) || [];
   FDEV = p || null;
   const B = document.body;
-  Object.values(FD_VARS).concat(['--grad', '--fr']).forEach(v => B.style.removeProperty(v));
-  FD_CLS.forEach(c => B.classList.remove(c));
+  Object.values(FD_VARS).concat(['--grad', '--fr', '--fdms']).forEach(v => B.style.removeProperty(v));
+  FD_CLS.forEach(c => B.classList.remove(c)); B.classList.remove('fd-mo-fade', 'fd-mo-lift');
   FD_IDS.forEach(id => { const el = $(id); if (el) { el.style.order = ''; el.classList.remove('fdhide'); } });
   const lk = $('fdlinks'), links = p && p.toolbar.links || [];
   lk.hidden = !links.length;
@@ -768,6 +776,7 @@ function fdevUi(p) {
   if (t.omni && t.omni !== 'filled') B.classList.add('fd-omni-' + t.omni);
   if (t.tabw && t.tabw !== 'normal') B.classList.add('fd-tabw-' + t.tabw);
   if (t.weight && t.weight !== 'normal') B.classList.add('fd-w-' + t.weight);
+  if (t.motion && (t.motion.tab === 'fade' || t.motion.tab === 'lift')) { B.classList.add('fd-mo-' + t.motion.tab); B.style.setProperty('--fdms', (+t.motion.ms || 0) + 'ms'); }
   if (t.mark && t.mark !== 'none') B.classList.add('fd-mark-' + t.mark);
   if (p.search && p.search.sugg !== 'list') B.classList.add('fd-sugg-' + p.search.sugg);
   if (t.close && t.close !== 'always') B.classList.add('fd-close-' + t.close);

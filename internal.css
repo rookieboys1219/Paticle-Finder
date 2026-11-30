@@ -442,3 +442,27 @@ body.fdl-gap-s .fdgrid{ --fdg:8px; } body.fdl-gap-l .fdgrid{ --fdg:22px; }
 .fdtodo .tclr:hover{ color:var(--ink); text-decoration:underline; }
 .fdtodo li{ cursor:grab; } .fdtodo li.drag{ opacity:.4; } .fdtodo li.over{ box-shadow:inset 0 2px 0 var(--pri, #4f5bd5); }
 .fdtodo .tedit{ flex:1; min-width:0; border:1px solid var(--line); border-radius:5px; padding:3px 6px; font:inherit; font-size:14px; background:#fff; color:#1f2330; }
+
+/* ---- 0.7 Aurora 2: 새 탭 홈 여러 장 · 위젯 움직임 ---- */
+#fdpager{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;z-index:6;padding:7px 11px;border-radius:12px;background:rgba(20,20,28,.28)}
+#fdpager button{width:8px;height:8px;border-radius:4px;border:0;padding:0;background:rgba(255,255,255,.6);cursor:pointer;transition:width .18s ease}
+#fdpager button.on{background:#fff;width:20px}
+#fdpager button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.fdm-fade .fdw{animation:fdmFade var(--fdmms,180ms) ease both}
+.fdm-slide .fdw{animation:fdmSlide var(--fdmms,180ms) ease both}
+.fdm-fade .fdw:nth-child(2),.fdm-slide .fdw:nth-child(2){animation-delay:calc(var(--fdmms,180ms) * .15)}
+.fdm-fade .fdw:nth-child(3),.fdm-slide .fdw:nth-child(3){animation-delay:calc(var(--fdmms,180ms) * .3)}
+.fdm-fade .fdw:nth-child(n+4),.fdm-slide .fdw:nth-child(n+4){animation-delay:calc(var(--fdmms,180ms) * .45)}
+@keyframes fdmFade{from{opacity:0}to{opacity:1}}
+@keyframes fdmSlide{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.fdpg-next .fdgrid{animation:fdpgN .24s ease both}
+.fdpg-prev .fdgrid{animation:fdpgP .24s ease both}
+@keyframes fdpgN{from{opacity:0;transform:translateX(36px)}to{opacity:1;transform:none}}
+@keyframes fdpgP{from{opacity:0;transform:translateX(-36px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.fdm-fade .fdw,.fdm-slide .fdw,.fdpg-next .fdgrid,.fdpg-prev .fdgrid{animation:none}}
+
+/* 0.7 계정 동기화 · 다른 기기 */
+.row.syncwhat{ display:flex; flex-wrap:wrap; gap:8px 18px; }
+.row.syncwhat .opt{ display:inline-flex; align-items:center; gap:6px; border:0; padding:0; margin:0; }
+.devnote{ color:var(--dim); flex:1; }
+.day .btn{ margin-left:8px; height:26px; padding:0 10px; font-size:12px; }

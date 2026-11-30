@@ -11,6 +11,8 @@
   const call = (ch, ...a) => API.call(ch, ...a);
   const imgUrl = name => (window.FdevImgUrl ? window.FdevImgUrl(name) : 'finder://fdevelop/fdbg/' + name);
   const clone = x => JSON.parse(JSON.stringify(x));
+  const HOOK = window.FdevHook = window.FdevHook || {};   // 0.7: fdevelop-pro.js 가 홈 여러 장 · 토큰 등을 붙인다
+  const canon = d => (HOOK.canon && d ? HOOK.canon(d) : d);
 
   /* ---------- 기본값 · 시작 틀 ---------- */
   const LIGHT = { strip: '#f1f3f8', bar: '#ffffff', tab: '#e4e7f0', tabOn: '#ffffff', field: '#f1f3f4', ink: '#202124', dim: '#5f6368', line: '#dadce0', accent: '#2f6bff', accent2: '#22a6f2' };
@@ -42,7 +44,7 @@
   /* ---------- 상태 ---------- */
   let ST = { packs: [], active: '', parts: null };
   let D = null, savedJSON = '', undo = [], redo = [], et = 'theme';
-  const isDirty = () => D && JSON.stringify(D) !== savedJSON;
+  const isDirty = () => D && JSON.stringify(canon(D)) !== savedJSON;
   let VAR = 'light';   // 색을 고치는 쪽: 'light' 기본 색, 'dark' 어두울 때 색 (따로 쓰기를 켰을 때)
   const isDarkVar = () => VAR === 'dark' && D.theme.darkOn;
   const cobj = d => (VAR === 'dark' && d.theme.darkOn ? (d.theme.dark = d.theme.dark || { colors: {} }).colors : d.theme.colors);
@@ -56,8 +58,9 @@
     drawPacks();
   }
   function norm(d) { const P = ST.parts; if (!P) return; const o = (list, all) => { const r = (list || []).filter(x => all.includes(x)); all.forEach(x => { if (!r.includes(x)) r.push(x); }); return r; }; d.toolbar.left = o(d.toolbar.left, P.left); d.toolbar.omni = o(d.toolbar.omni, P.omni); d.toolbar.right = o(d.toolbar.right, P.right); d.toolbar.hidden = d.toolbar.hidden || []; d.toolbar.links = d.toolbar.links || []; d.theme.dark = d.theme.dark || { colors: {} }; d.theme.darkOn = !!d.theme.darkOn; d.home.look = { ...LOOK0, ...(d.home.look || {}) }; d.home.stickers = d.home.stickers || []; d.dev = { keywords: [], ...(d.dev || {}) }; d.home.searchbox = { shape: 'pill', size: 'm', shadow: true, icon: true, ph: '', ...(d.home.searchbox || {}) }; d.search = { ...SEARCH0, ...(d.search || {}) }; }
-  function open(p) { VAR = 'light'; STSEL = -1; D = clone(p); norm(D); savedJSON = JSON.stringify(D); undo = []; redo = []; drawAll(); }
+  function open(p) { if (HOOK.reset) HOOK.reset(); VAR = 'light'; STSEL = -1; D = clone(p); norm(D); savedJSON = JSON.stringify(D); undo = []; redo = []; drawAll(); }
   function startFromPreset(pr, quiet) {
+    if (HOOK.reset) HOOK.reset();
     D = clone(pr); delete D.id; D.name = pr.name === '기본 밝게' ? '내 스타일' : pr.name + ' (내 것)'; norm(D);
     savedJSON = JSON.stringify(D); undo = []; redo = []; drawAll(); if (!quiet) toast(`'${pr.name}' 틀로 시작했어요. 고친 뒤 저장하세요.`);   // 아무것도 안 고쳤으면 다른 걸 골라도 묻지 않는다
   }
@@ -68,7 +71,7 @@
     drawPreview(); drawState(); if (et !== 'json') drawJson();
     clearTimeout(pushT); pushT = setTimeout(livePush, 120);
   }
-  function livePush() { if ($('#live').checked && D) call('fdev-preview', D).catch(() => {}); }
+  function livePush() { if ($('#live').checked && D) call('fdev-preview', canon(D)).catch(() => {}); }
 
   /* ---------- 왼쪽: 내 스타일 · 시작 틀 ---------- */
   function drawPacks() {
@@ -118,6 +121,7 @@
   $('#histp').addEventListener('click', e => {
     const b = e.target.closest('[data-hload]'); if (!b) return;
     const v = histList[+b.dataset.hload]; if (!v) return;
+    if (HOOK.home0) HOOK.home0();
     change(d => { const keep = d.id; Object.keys(d).forEach(k => delete d[k]); Object.assign(d, clone(v.pack)); d.id = keep; norm(d); });
     drawAll(); $('#histp').hidden = true; toast(ago(v.ts) + ' 모습을 불러왔어요. 저장하면 이걸로 바뀌어요.');
   });
@@ -131,7 +135,7 @@
   });
   async function save() {
     if (!D.name.trim()) D.name = '내 스타일';
-    const p = await call('fdev-save', D);
+    const p = await call('fdev-save', canon(D));
     if (!p) { toast('저장하지 못했어요. 스타일은 30개까지 만들 수 있어요.'); return null; }
     await load(p.id); return p;
   }
@@ -457,6 +461,7 @@
     if (!el) { if (e.target.closest('#stboard')) { STSEL = -1; drawStk(); } return; }
     e.preventDefault();
     const i = +el.dataset.sk, k = D.home.stickers[i], bd = $('#stboard').getBoundingClientRect();
+    if (k.lock) { if (STSEL !== i) { STSEL = i; drawStk(); } return; }
     if (STSEL !== i) { STSEL = i; drawStk(); }
     const el2 = $(`#stboard [data-sk="${i}"]`);
     skDrag = { i, el: el2, rs: !!e.target.closest('[data-skrs]'), sx: e.clientX, sy: e.clientY, bw: bd.width, bh: bd.height, o: { x: k.x, y: k.y, z: k.z }, n: { x: k.x, y: k.y, z: k.z } };
@@ -486,6 +491,7 @@
     const el = e.target.closest('#board [data-bi]'); if (!el || e.button !== 0) return;
     e.preventDefault();
     const i = +el.dataset.bi, w = D.home.widgets[i], bd = $('#board');
+    if (w.lock) { toast('잠근 위젯이에요. 레이어에서 잠금을 풀면 옮길 수 있어요.'); return; }
     drag = { el, i, rs: !!e.target.closest('[data-rs]'), sx: e.clientX, sy: e.clientY, cw: bd.clientWidth / 12, o: { x: w.x, y: w.y, w: w.w, h: w.h }, n: { x: w.x, y: w.y, w: w.w, h: w.h } };
     el.classList.add('drag'); try { el.setPointerCapture(e.pointerId); } catch (x) {}
   });
@@ -757,7 +763,7 @@
   const cmpOff = () => { if (!$('#cmp').classList.contains('on')) return; $('#cmp').classList.remove('on'); drawPreview(); };
   $('#cmp').addEventListener('pointerdown', cmpOn); ['pointerup', 'pointerleave', 'blur'].forEach(ev => $('#cmp').addEventListener(ev, cmpOff));
   /* JSON: 보기 · 복사 · 붙여넣어 적용 (메인이 칸마다 검사한 값만 들어온다) */
-  const packJSON = () => { const x = clone(D); delete x.id; return JSON.stringify({ fdev: 1, ...x }, null, 2); };
+  const packJSON = () => { const x = clone(canon(D)); delete x.id; return JSON.stringify({ fdev: 1, ...x }, null, 2); };
   function drawJson() { const ta = $('#json'); if (document.activeElement !== ta) ta.value = packJSON(); $('#jmsg').textContent = ''; }
   $('#jcopy').addEventListener('click', () => { navigator.clipboard.writeText($('#json').value).then(() => toast('복사했어요.'), () => toast('복사하지 못했어요.')); });
   $('#jreset').addEventListener('click', () => { $('#json').value = packJSON(); $('#jmsg').textContent = ''; });
@@ -766,11 +772,12 @@
     const before = JSON.stringify(x).length;
     const c2 = await call('fdev-check', { ...x, id: D.id }); if (!c2) { $('#jmsg').textContent = '스타일로 읽을 수 없는 내용이에요.'; return; }
     if (!D.id) delete c2.id;
+    if (HOOK.home0) HOOK.home0();
     change(d => { Object.keys(d).forEach(k => delete d[k]); Object.assign(d, c2); });
     drawAll(); $('#json').value = packJSON();
     $('#jmsg').textContent = '검사를 통과한 값만 적용했어요.' + (before > JSON.stringify(c2).length + 40 ? ' 모르는 칸이나 틀린 값은 뺐어요.' : '');
   });
   function drawAll() { if (!D) return; $('#pname').value = D.name || ''; drawTheme(); if (ST.parts) drawToolbar(); drawHome(); drawSearch(); drawDev(); drawPreview(); drawState(); drawJson(); }
-  window.FdevCore = { get: () => D, change, toast, call, esc };
+  window.FdevCore = { get: () => D, change, toast, call, esc, drawAll, drawHome, drawPreview, paintSwatches, isDirty, col, stacks: () => [undo, redo], COLOR_NAMES, WG, STK_NAME };
   load().then(loadLocal).then(takeFocus);
 })();
