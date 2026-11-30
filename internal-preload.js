@@ -4,9 +4,10 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 if (location.protocol === 'finder:') {
-  const CH = ['fdev-focus', 'nt-todo', 'nt-todo-set', 'fdev-local-count', 'fdev-local-preview', 'fdev-local-pick', 'fdev-local-export', 'fdev-local-import', 'fdev-local', 'fdev-local-set', 'fdev-hist', 'fdev-space', 'fdev-check', 'fdev-home', 'fdev-bg-pick', 'fdev-open', 'fdev-state', 'fdev-save', 'fdev-activate', 'fdev-del', 'fdev-preview', 'fdev-export', 'fdev-import', 'lib-readlist', 'lib-hl', 'lib-hl-del', 'lib-dl', 'lib-dl-act', 'tr-state', 'tr-model-get', 'tr-model-del', 'tr-never-del', 'tr-auto', 'tg-role', 'tg-join', 'tg-leave', 'tg-signal', 'tg-input', 'tg-files', 'tg-peer-down', 'b3-state', 'space-add', 'space-set', 'space-del', 'space-open', 'focus-set', 'focus-start', 'focus-stop', 'dark-set', 'dark-site', 'wp-del', 'wp-add', 'app-open', 'app-remove', 'app-rename', 'cap-get', 'cap-save', 'cap-copy', 'state', 'set', 'pick-dl-dir', 'ad-on', 'ad-allow-remove', 'ad-refresh', 'clear-data', 'default-browser', 'check-update',
+  const CH = ['sync-what', 'sync-device', 'remote-tabs', 'fdev-share-url', 'bst-tags-set', 'bst-lib-search', 'bst-open', 'bst-pw-gen', 'bst-pw-breach', 'bst-macros', 'bst-macro', 'bst-state', 'bst-set', 'clips', 'clip-del', 'clip-open', 'clip-copy', 'clip-send', 'fdev-focus', 'nt-todo', 'nt-todo-set', 'fdev-local-count', 'fdev-local-preview', 'fdev-local-pick', 'fdev-local-export', 'fdev-local-import', 'fdev-local', 'fdev-local-set', 'fdev-hist', 'fdev-space', 'fdev-check', 'fdev-home', 'fdev-bg-pick', 'fdev-open', 'fdev-state', 'fdev-save', 'fdev-activate', 'fdev-del', 'fdev-preview', 'fdev-export', 'fdev-import', 'lib-readlist', 'lib-hl', 'lib-hl-del', 'lib-dl', 'lib-dl-act', 'tr-state', 'tr-model-get', 'tr-model-del', 'tr-never-del', 'tr-auto', 'tg-role', 'tg-join', 'tg-leave', 'tg-signal', 'tg-input', 'tg-files', 'tg-peer-down', 'b3-state', 'space-add', 'space-set', 'space-del', 'space-open', 'focus-set', 'focus-start', 'focus-stop', 'dark-set', 'dark-site', 'wp-del', 'wp-add', 'app-open', 'app-remove', 'app-rename', 'cap-get', 'cap-save', 'cap-copy', 'state', 'set', 'pick-dl-dir', 'ad-on', 'ad-allow-remove', 'ad-refresh', 'clear-data', 'default-browser', 'check-update',
     'history', 'history-delete', 'history-clear', 'bookmarks', 'bookmark-save', 'bookmark-delete', 'bookmark-move', 'open',
-    'newtab', 'nt-hide', 'go', 'perms', 'perm-set', 'perm-reset', 'passwords', 'pw-reveal', 'pw-delete', 'pw-never-remove', 'sync-state', 'sync-set', 'sync-now', 'theme', 'drawer', 'drawer-open', 'drawer-remove', 'drawer-clear', 'privacy', 'privacy-reset', 'nt-state', 'nt-set', 'nt-pick-bg', 'nt-pin-add', 'nt-pin-remove', 'nt-city', 'nt-weather', 'tasks', 'task-act', 'tools', 'watch-set', 'watch-del', 'watch-now', 'macro-run', 'macro-set', 'macro-del', 'session-open', 'session-del', 'session-save', 'readlist', 'rl-open', 'rl-mark', 'rl-remove'];
+    'newtab', 'nt-hide', 'go', 'perms', 'perm-set', 'perm-reset', 'passwords', 'pw-reveal', 'pw-delete', 'pw-never-remove', 'sync-state', 'sync-set', 'sync-now', 'theme', 'drawer', 'drawer-open', 'drawer-remove', 'drawer-clear', 'privacy', 'privacy-reset', 'nt-state', 'nt-set', 'nt-pick-bg', 'nt-pin-add', 'nt-pin-remove', 'nt-city', 'nt-weather', 'tasks', 'task-act', 'tools', 'watch-set', 'watch-del', 'watch-now', 'macro-run', 'macro-set', 'macro-del', 'session-open', 'session-del', 'session-save', 'readlist', 'rl-open', 'rl-mark', 'rl-remove',
+    'dk-target', 'dk-device', 'dk-a11y', 'dk-flash', 'dk-design', 'dk-perf', 'dk-net', 'dk-measure', 'dk-grid'];
   contextBridge.exposeInMainWorld('finderInt', {
     call: (ch, ...a) => CH.includes(ch) ? ipcRenderer.invoke('fi:' + ch, ...a) : Promise.reject(new Error('unknown')),
     // 함께 보기 화면(finder://together)만 받는 신호 · 화면 조각
@@ -263,4 +264,15 @@ if (/^https?:$/.test(location.protocol) && window === window.top) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
   let rt = 0; const mo = new MutationObserver(() => { if (!marks.length) return; clearTimeout(rt); rt = setTimeout(() => paint(), 800); });   // 늦게 그려지는 글도 다시 찾아 칠한다
   addEventListener('load', () => { try { mo.observe(document.body, { childList: true, subtree: true }); setTimeout(() => mo.disconnect(), 15000); } catch (e) {} });
+}
+
+/* ---------------- 웹 아이디어스 fDevelop 스타일 (0.7, paticle.com/styles.html 맨 바깥 화면에서만) ----------------
+ * 메인 프로세스가 주소를 다시 확인하고, 꺼내거나 넣을 때마다 사용자에게 묻는다. 값만 오간다. */
+if (window === window.top && (location.origin === 'https://paticle.com' || /^http:\/\/127\.0\.0\.1:\d+$/.test(location.origin)) && /^\/styles(\.html)?$/.test(location.pathname)) {
+  const plainS = x => (x == null ? null : JSON.parse(JSON.stringify(x)));
+  contextBridge.exposeInMainWorld('PaticleFinderStyles', {
+    list: () => ipcRenderer.invoke('fst:list'),
+    get: id => ipcRenderer.invoke('fst:get', String(id || '')),
+    install: (pack, meta) => ipcRenderer.invoke('fst:install', plainS(pack), { author: String((meta && meta.author) || '').slice(0, 40) }),
+  });
 }

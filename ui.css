@@ -465,3 +465,17 @@ body.fd-sugg-compact #sugg{ padding:3px 0; } body.fd-sugg-compact #sugg li{ padd
 /* fDevelop 7차: 탭 닫기 단추 */
 body.fd-close-hover .tab:not(:hover) .x{ visibility:hidden; }
 body.fd-close-never .tab .x{ display:none; }
+
+/* 0.7 Aurora 2: 미디어 허브 */
+#mediap header{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#mediap .mpall{ border:1px solid var(--line); background:var(--field); color:var(--ink); border-radius:8px; padding:3px 10px; font:inherit; font-size:12px; cursor:pointer; }
+#mediap .mpall:disabled{ opacity:.45; cursor:default; }
+#medial .mw{ font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:6px; padding:0 6px; flex:none; }
+#medial .mpos{ display:flex; align-items:center; gap:8px; }
+#medial .mpos input{ flex:1; min-width:0; accent-color:var(--blue); }
+#medial .mpos span{ font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums; flex:none; }
+
+/* ---- 0.7 Aurora 2: fDevelop 움직임 (탭 바꿀 때) ---- */
+.fd-mo-fade .tab,.fd-mo-lift .tab{transition:background-color var(--fdms,180ms) ease,color var(--fdms,180ms) ease,box-shadow var(--fdms,180ms) ease,transform var(--fdms,180ms) ease}
+.fd-mo-lift .tab.on{transform:translateY(-1px);box-shadow:0 2px 8px rgba(0,0,0,.14)}
+@media (prefers-reduced-motion:reduce){.fd-mo-fade .tab,.fd-mo-lift .tab{transition:none}.fd-mo-lift .tab.on{transform:none}}

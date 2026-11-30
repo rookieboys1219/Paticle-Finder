@@ -70,7 +70,8 @@ function loadDB() {
     if (Array.isArray(j.webPanels)) DB.webPanels = j.webPanels.filter(x => x && /^[0-9a-f]{8}$/.test(x.id) && isWeb(x.url)).slice(0, 12);
     if (Array.isArray(j.apps)) DB.apps = j.apps.filter(x => x && /^[0-9a-f]{8}$/.test(x.id) && isWeb(x.url)).slice(0, 40);
     if (Array.isArray(j.drawer)) DB.drawer = j.drawer.filter(x => x && typeof x.url === 'string').slice(0, 500);
-    if (j.sync && typeof j.sync === 'object') DB.sync = { on: !!j.sync.on, last: +j.sync.last || 0, account: String(j.sync.account || '').slice(0, 200), err: '' };
+    if (Array.isArray(j.clips)) DB.clips = j.clips.filter(x => x && typeof x.id === 'string' && typeof x.url === 'string').slice(0, 500);
+    if (j.sync && typeof j.sync === 'object') { const o = j.sync; DB.sync = { on: !!o.on, last: +o.last || 0, account: String(o.account || '').slice(0, 200), err: '', what: o.what && typeof o.what === 'object' ? { ...o.what } : {}, device: o.device && typeof o.device === 'object' ? { id: String(o.device.id || ''), name: String(o.device.name || '') } : null, devices: Array.isArray(o.devices) ? o.devices.slice(0, 8) : [], fdevDel: Array.isArray(o.fdevDel) ? o.fdevDel.slice(-200) : [], fdevKnown: Array.isArray(o.fdevKnown) ? o.fdevKnown.filter(x => /^[0-9a-f]{8}$/.test(String(x))).slice(0, 60) : null }; }
     if (j.icons && typeof j.icons === 'object') for (const [h, v] of Object.entries(j.icons)) if (v && typeof v.d === 'string' && /^data:image\//.test(v.d)) DB.icons[h] = { d: v.d, t: +v.t || 0 };
     if (Array.isArray(j.pw)) DB.pw = j.pw.filter(x => x && typeof x.origin === 'string' && typeof x.enc === 'string').slice(0, 2000);
     if (Array.isArray(j.pwNever)) DB.pwNever = j.pwNever.slice(0, 500);
@@ -193,7 +194,7 @@ function sessionSnapshot() {
   return { v: 1, windows: [...wins.values()].filter(W => !W.incognito && !W.win.isDestroyed()).map(W => ({
     bounds: W.win.getNormalBounds(), max: W.win.isMaximized(), space: W.space || '',
     active: Math.max(0, W.order.indexOf(W.active)),
-    tabs: W.order.map(id => { const t = W.tabs.get(id); return { url: t.lazy || t.url, title: t.title || '', pinned: !!t.pinned, g: t.group || 0 }; }),
+    tabs: W.order.map(id => { const t = W.tabs.get(id); return { url: t.lazy || t.url, title: t.title || '', pinned: !!t.pinned, g: t.group || 0, s: t.seen || 0 }; }),
     groups: [...W.groups.values()].map(g => ({ id: g.id, name: g.name, color: g.color, collapsed: !!g.collapsed })),
     others: Object.entries(W.buckets || {}).filter(([k, b]) => b && b.order.length && (k === '' || spaceOf(k))).map(([k, b]) => ({ space: k, active: Math.max(0, b.order.indexOf(b.active)),
       tabs: b.order.map(id => W.tabs.get(id)).filter(t => t && isRestorable(t.lazy || t.url)).map(t => ({ url: t.lazy || t.url, title: t.title || '', pinned: !!t.pinned, g: t.group || 0 })),
@@ -562,9 +563,9 @@ function sideMenu(W, pos) {
 }
 
 /* ---------------- Finder 안쪽 화면: finder://settings · history · bookmarks ---------------- */
-const INTERNAL = { together: 'together.html', capture: 'capture.html', settings: 'settings.html', history: 'library.html', bookmarks: 'library.html', library: 'library.html', fdevelop: 'fdevelop.html', newtab: 'newtab.html', tasks: 'tasks.html', tools: 'tools.html' };
-const INTERNAL_ASSETS = { '/fdevelop.js': 'fdevelop.js', '/fdevelop.css': 'fdevelop.css', '/fdevelop-logo.png': 'fdevelop-logo.png', '/fdevelop-icon.png': 'fdevelop-icon.png', '/together.js': 'together.js', '/capture.js': 'capture.js', '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
-const INTERNAL_TITLE = { together: '화면 참여', capture: '캡처 편집', settings: '설정', history: '보관함', bookmarks: '보관함', library: '보관함', newtab: '새 탭', tasks: '작업 관리자', tools: '도구함' };
+const INTERNAL = { together: 'together.html', capture: 'capture.html', settings: 'settings.html', history: 'library.html', bookmarks: 'library.html', library: 'library.html', fdevelop: 'fdevelop.html', newtab: 'newtab.html', tasks: 'tasks.html', tools: 'tools.html', inspect: 'inspect.html' };
+const INTERNAL_ASSETS = { '/fdevelop-pro.js': 'fdevelop-pro.js', '/boost-ui.js': 'boost-ui.js', '/boost.css': 'boost.css', '/libclips.js': 'libclips.js', '/inspect.js': 'inspect.js', '/inspect.css': 'inspect.css', '/fdevelop.js': 'fdevelop.js', '/fdevelop.css': 'fdevelop.css', '/fdevelop-logo.png': 'fdevelop-logo.png', '/fdevelop-icon.png': 'fdevelop-icon.png', '/together.js': 'together.js', '/capture.js': 'capture.js', '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
+const INTERNAL_TITLE = { together: '화면 참여', capture: '캡처 편집', settings: '설정', history: '보관함', bookmarks: '보관함', library: '보관함', newtab: '새 탭', tasks: '작업 관리자', tools: '도구함', inspect: 'fDevelop 검사' };
 function serveInternal(req) {
   let u; try { u = new URL(req.url); } catch (e) { return new Response('', { status: 400 }); }
   if ((u.hostname === 'newtab' || u.hostname === 'fdevelop') && /^\/fdbg\/[0-9a-f]{16}\.(png|jpg|webp)$/.test(u.pathname)) {   // fDevelop 홈 배경 사진
@@ -606,7 +607,7 @@ function openDefaultAppsSettings() {
 // 안쪽 화면에서 오는 요청만 받는다 (보낸 곳이 finder:// 의 맨 바깥 화면인지 확인)
 function intFrom(e) {
   const f = e.senderFrame;
-  if (!f || f.parent || !/^finder:\/\/(settings|history|bookmarks|library|newtab|tasks|tools|capture|fdevelop)\//i.test(f.url || '')) return null;
+  if (!f || f.parent || !/^finder:\/\/(settings|history|bookmarks|library|newtab|tasks|tools|capture|fdevelop|inspect)\//i.test(f.url || '')) return null;
   const T = tabByWc(e.sender); return T || { W: [...wins.values()][0], t: null };
 }
 function intHandle(ch, fn) { ipcMain.handle('fi:' + ch, async (e, ...a) => { const T = intFrom(e); if (!T) throw new Error('denied'); return fn(T, ...a); }); }
@@ -870,46 +871,77 @@ const fdevNum = (v, a, b, d) => (Number.isFinite(+v) ? Math.max(a, Math.min(b, M
 const fdevStr = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
 function fdevLum(hex) { const h = fdevHex(hex); if (!h) return 1; const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; }
 function fdevOrder(list, allowed) { const out = []; for (const x of Array.isArray(list) ? list : []) if (allowed.includes(x) && !out.includes(x)) out.push(x); for (const x of allowed) if (!out.includes(x)) out.push(x); return out; }
+/* 0.7 Aurora 2: 위젯 · 스티커 검사를 함수로 나눴다 (홈 화면 여러 장에서 같이 쓴다). lock · hide 는 레이어 패널 값 */
+function fdevCleanWidgets(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 24).map(w => w && typeof w === 'object' && FDEV_WIDGETS.includes(w.type) ? {
+    type: w.type, x: fdevNum(w.x, 0, 11, 0), y: fdevNum(w.y, 0, 40, 0), w: fdevNum(w.w, 1, 12, 4), h: fdevNum(w.h, 1, 12, 2),
+    style: fdevEnum(w.style, ['card', 'glass', 'plain'], 'card'), text: fdevStr(w.text, 300), size: fdevEnum(w.size, ['s', 'm', 'l'], 'l'), align: fdevEnum(w.align, ['left', 'center'], 'center'),
+    img: typeof w.img === 'string' && /^[0-9a-f]{16}\.(png|jpg|webp)$/.test(w.img) ? w.img : '', url: typeof w.url === 'string' && isWeb(w.url) && w.url.length <= 500 ? w.url : '', fit: fdevEnum(w.fit, ['cover', 'contain'], 'cover'), date: typeof w.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w.date) ? w.date : '',
+    lock: !!w.lock, hide: !!w.hide,
+  } : null).filter(Boolean);
+}
+function fdevCleanStickers(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 30).map(k => {
+    if (!k || typeof k !== 'object') return null;
+    const kind = fdevEnum(k.k, ['shape', 'text', 'image'], ''); if (!kind) return null;
+    const o = { k: kind, x: fdevNum(k.x, 0, 100, 50), y: fdevNum(k.y, 0, 100, 50), z: fdevNum(k.z, 16, 480, 96), r: fdevNum(k.r, -180, 180, 0), o: fdevNum(k.o, 20, 100, 100), c: fdevHex(k.c) || '#f59e0b', lock: !!k.lock, hide: !!k.hide };
+    if (kind === 'shape') { o.s = fdevEnum(k.s, FDEV_STK, 'star'); }
+    if (kind === 'text') { o.t = fdevStr(k.t, 30); if (!o.t) return null; o.f = fdevEnum(k.f, ['round', 'bold', 'hand'], 'round'); }
+    if (kind === 'image') { o.img = typeof k.img === 'string' && /^[0-9a-f]{16}\.(png|jpg|webp)$/.test(k.img) ? k.img : ''; if (!o.img) return null; }
+    return o;
+  }).filter(Boolean);
+}
+/* 디자인 토큰: 이름 붙은 색(최대 24) · 간격 · 둥글기. 테마 색은 토큰 이름으로 연결할 수 있다 (값만, 코드 없음) */
+const FDEV_TOKEN_NAME = /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,19}$/u;
+function fdevCleanTokens(tk) {
+  tk = tk && typeof tk === 'object' ? tk : {};
+  const seen = new Set(), colors = [];
+  for (const c of (Array.isArray(tk.colors) ? tk.colors : []).slice(0, 24)) {
+    if (!c || typeof c !== 'object') continue;
+    const n = fdevStr(c.n, 20), v = fdevHex(c.v);
+    if (!v || !FDEV_TOKEN_NAME.test(n) || seen.has(n)) continue;
+    seen.add(n); colors.push({ n, v });
+  }
+  return { colors, space: fdevNum(tk.space, 0, 48, 8), radius: fdevNum(tk.radius, 0, 24, 10) };
+}
+function fdevCleanRefs(r, tokens, colors) {
+  const out = {}; if (!r || typeof r !== 'object') return out;
+  for (const k of FDEV_COLOR_KEYS) { const t = tokens.colors.find(c => c.n === r[k]); if (t) { out[k] = t.n; colors[k] = t.v; } }   // 연결된 색은 토큰 값을 따른다
+  return out;
+}
 function fdevClean(x, keepId) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
   try { if (JSON.stringify(x).length > 400000) return null; } catch (e) { return null; }
   const t = x.theme && typeof x.theme === 'object' ? x.theme : {}, c = t.colors && typeof t.colors === 'object' ? t.colors : {};
   const colors = {}; for (const k of FDEV_COLOR_KEYS) { const v = fdevHex(c[k]); if (v) colors[k] = v; }
-  const dc = t.dark && typeof t.dark === 'object' && t.dark.colors && typeof t.dark.colors === 'object' ? t.dark.colors : {};
+  const dk = t.dark && typeof t.dark === 'object' ? t.dark : {}, dc = dk.colors && typeof dk.colors === 'object' ? dk.colors : {};
   const darkColors = {}; for (const k of FDEV_COLOR_KEYS) { const v = fdevHex(dc[k]); if (v) darkColors[k] = v; }
+  const tokens = fdevCleanTokens(x.tokens), refs = fdevCleanRefs(t.refs, tokens, colors), darkRefs = fdevCleanRefs(dk.refs, tokens, darkColors);
+  const mo = t.motion && typeof t.motion === 'object' ? t.motion : {};
   const links = (Array.isArray((x.toolbar || {}).links) ? x.toolbar.links : []).slice(0, 8).map(l => l && typeof l.url === 'string' && isWeb(l.url) && l.url.length <= 500 ? { name: fdevStr(l.name, 20) || hostOf(l.url), url: l.url } : null).filter(Boolean);
   const tb = x.toolbar && typeof x.toolbar === 'object' ? x.toolbar : {};
   const hidden = (Array.isArray(tb.hidden) ? tb.hidden : []).filter(k => (FDEV_LEFT.includes(k) || FDEV_RIGHT.includes(k) || FDEV_OMNI.includes(k)) && !FDEV_NOHIDE.has(k));
   const h = x.home && typeof x.home === 'object' ? x.home : {}, bg = h.bg && typeof h.bg === 'object' ? h.bg : {};
-  const widgets = (Array.isArray(h.widgets) ? h.widgets : []).slice(0, 24).map(w => w && typeof w === 'object' && FDEV_WIDGETS.includes(w.type) ? {
-    type: w.type, x: fdevNum(w.x, 0, 11, 0), y: fdevNum(w.y, 0, 40, 0), w: fdevNum(w.w, 1, 12, 4), h: fdevNum(w.h, 1, 12, 2),
-    style: fdevEnum(w.style, ['card', 'glass', 'plain'], 'card'), text: fdevStr(w.text, 300), size: fdevEnum(w.size, ['s', 'm', 'l'], 'l'), align: fdevEnum(w.align, ['left', 'center'], 'center'),
-    img: typeof w.img === 'string' && /^[0-9a-f]{16}\.(png|jpg|webp)$/.test(w.img) ? w.img : '', url: typeof w.url === 'string' && isWeb(w.url) && w.url.length <= 500 ? w.url : '', fit: fdevEnum(w.fit, ['cover', 'contain'], 'cover'), date: typeof w.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w.date) ? w.date : '',
-  } : null).filter(Boolean);
   const id = typeof keepId === 'string' && /^[0-9a-f]{8}$/.test(keepId) ? keepId : (typeof x.id === 'string' && /^[0-9a-f]{8}$/.test(x.id) ? x.id : require('crypto').randomBytes(4).toString('hex'));
   return {
     fdev: 1, id, name: fdevStr(x.name, 40) || '내 스타일', author: fdevStr(x.author, 40), ts: Number.isFinite(+x.ts) ? +x.ts : Date.now(),
     theme: {
-      mode: fdevEnum(t.mode, ['auto', 'light', 'dark'], 'auto'), colors, darkOn: !!t.darkOn, dark: { colors: darkColors },
+      mode: fdevEnum(t.mode, ['auto', 'light', 'dark'], 'auto'), colors, refs, darkOn: !!t.darkOn, dark: { colors: darkColors, refs: darkRefs },
       radius: fdevNum(t.radius, 0, 18, 10), tab: fdevEnum(t.tab, ['classic', 'pill', 'flat', 'line'], 'classic'),
       font: fdevEnum(t.font, ['system', 'rounded', 'serif', 'mono'], 'system'), density: fdevEnum(t.density, ['normal', 'compact'], 'normal'),
       strip: fdevEnum(t.strip, ['plain', 'gradient'], 'plain'),
       omni: fdevEnum(t.omni, ['filled', 'outline', 'line'], 'filled'), tabw: fdevEnum(t.tabw, ['narrow', 'normal', 'wide'], 'normal'),
       weight: fdevEnum(t.weight, ['thin', 'normal', 'bold'], 'normal'), mark: fdevEnum(t.mark, ['none', 'top', 'fill'], 'none'), close: fdevEnum(t.close, ['always', 'hover', 'never'], 'always'),
+      motion: { tab: fdevEnum(mo.tab, ['none', 'fade', 'lift'], 'none'), widget: fdevEnum(mo.widget, ['none', 'fade', 'slide'], 'none'), ms: fdevNum(mo.ms, 0, 800, 180) },
     },
+    tokens,
     toolbar: { left: fdevOrder(tb.left, FDEV_LEFT), right: fdevOrder(tb.right, FDEV_RIGHT), omni: fdevOrder(tb.omni, FDEV_OMNI), hidden: [...new Set(hidden)], links },
     home: {
       bg: { type: fdevEnum(bg.type, ['none', 'color', 'gradient', 'image'], 'none'), c1: fdevHex(bg.c1) || '#eef0ff', c2: fdevHex(bg.c2) || '#fde7f3', img: typeof bg.img === 'string' && /^[0-9a-f]{16}\.(png|jpg|webp)$/.test(bg.img) ? bg.img : '', dim: fdevNum(bg.dim, 0, 80, 0), tone: fdevEnum(bg.tone, ['dark', 'light'], 'dark') },
-      widgets, layout: h.layout === 'free' ? 'free' : 'stack',
-      stickers: (Array.isArray(h.stickers) ? h.stickers : []).slice(0, 30).map(k => {
-        if (!k || typeof k !== 'object') return null;
-        const kind = fdevEnum(k.k, ['shape', 'text', 'image'], ''); if (!kind) return null;
-        const o = { k: kind, x: fdevNum(k.x, 0, 100, 50), y: fdevNum(k.y, 0, 100, 50), z: fdevNum(k.z, 16, 480, 96), r: fdevNum(k.r, -180, 180, 0), o: fdevNum(k.o, 20, 100, 100), c: fdevHex(k.c) || '#f59e0b' };
-        if (kind === 'shape') { o.s = fdevEnum(k.s, FDEV_STK, 'star'); }
-        if (kind === 'text') { o.t = fdevStr(k.t, 30); if (!o.t) return null; o.f = fdevEnum(k.f, ['round', 'bold', 'hand'], 'round'); }
-        if (kind === 'image') { o.img = typeof k.img === 'string' && /^[0-9a-f]{16}\.(png|jpg|webp)$/.test(k.img) ? k.img : ''; if (!o.img) return null; }
-        return o;
-      }).filter(Boolean),
+      widgets: fdevCleanWidgets(h.widgets), layout: h.layout === 'free' ? 'free' : 'stack',
+      stickers: fdevCleanStickers(h.stickers),
+      // 홈 화면 여러 장: 첫 장은 widgets · stickers, 나머지 장(최대 3)은 pages 에. 배경과 모양은 모든 장이 같이 쓴다
+      pages: (Array.isArray(h.pages) ? h.pages : []).slice(0, 3).map(pg => pg && typeof pg === 'object' ? { name: fdevStr(pg.name, 20), widgets: fdevCleanWidgets(pg.widgets), stickers: fdevCleanStickers(pg.stickers) } : null).filter(Boolean),
       searchbox: (() => { const b = h.searchbox && typeof h.searchbox === 'object' ? h.searchbox : {}; return {
         shape: fdevEnum(b.shape, FDEV_SB, 'pill'), size: fdevEnum(b.size, ['s', 'm', 'l'], 'm'), shadow: b.shadow !== false,
         icon: b.icon !== false, ph: fdevStr(b.ph, 40) }; })(),
@@ -923,6 +955,18 @@ function fdevClean(x, keepId) {
       layout: fdevEnum(q.layout, ['list', 'card', 'compact'], 'list'), size: fdevEnum(q.size, ['s', 'm', 'l'], 'm'), title: fdevEnum(q.title, ['classic', 'accent'], 'classic'),
       width: fdevEnum(q.width, ['normal', 'wide', 'center'], 'normal'), fav: q.fav !== false, bg: !!q.bg, sugg: fdevEnum(q.sugg, ['list', 'roomy', 'compact'], 'list') }; })(),
   };
+}
+/* 새 탭에 보내는 홈 값: 홈 + 움직임 설정 */
+const fdevHomeOut = p => (p ? JSON.parse(JSON.stringify({ ...p.home, motion: p.theme.motion })) : null);
+/* 웹 아이디어스에 올리거나 받을 때: 이 컴퓨터의 사진(배경 · 사진 위젯 · 사진 스티커)은 빼고 값만 남긴다 */
+function fdevShareable(p) {
+  if (!p) return null;
+  const s = JSON.parse(JSON.stringify(p)); delete s.id;
+  if (s.home.bg.type === 'image') s.home.bg.type = 'none';
+  s.home.bg.img = '';
+  const strip = pg => { pg.widgets = (pg.widgets || []).filter(w => w.type !== 'image'); pg.stickers = (pg.stickers || []).filter(k => k.k !== 'image'); };
+  strip(s.home); (s.home.pages || []).forEach(strip);
+  return s;
 }
 let FDEV_PREVIEW = null;   // fDevelop 창에서 고치는 동안 잠깐 보여 주는 팩 (저장하지 않음)
 const FDEV_HIST = 15;
@@ -950,7 +994,7 @@ function fdevResolve(p) {
 function fdevApply() {
   applyTheme();
   for (const W of wins.values()) for (const t of W.tabs.values()) { try { if (!t.lazy && /^https:\/\/paticle\.com\//i.test(t.view.webContents.getURL())) t.view.webContents.send('fs:fdev-search', fdevSearchFor(W)); } catch (e) {} }
-  for (const w of webContents.getAllWebContents()) { try { if (!w.isDestroyed() && /^finder:\/\/newtab/i.test(w.getURL())) { const T = tabByWc(w), p = fdevFor(T ? T.W : null) || (T ? null : fdevLive()); w.send('fi-ev:fdev-home', p ? p.home : null); } } catch (e) {} }
+  for (const w of webContents.getAllWebContents()) { try { if (!w.isDestroyed() && /^finder:\/\/newtab/i.test(w.getURL())) { const T = tabByWc(w), p = fdevFor(T ? T.W : null) || (T ? null : fdevLive()); w.send('fi-ev:fdev-home', fdevHomeOut(p)); } } catch (e) {} }
 }
 function fdevSave(x) {
   const p = fdevClean(x, x && x.id); if (!p) return null;
@@ -969,7 +1013,7 @@ function fdevDelete(id) { DB.fdev.packs = DB.fdev.packs.filter(x => x.id !== id)
 function fdevPreview(x) { FDEV_PREVIEW = x ? fdevClean(x, x.id) : null; fdevApply(); return !!FDEV_PREVIEW; }
 
 intHandle('fdev-open', () => { fdevOpen(); return true; });
-intHandle('fdev-home', T => { const p = T && T.t ? fdevFor(T.W) : fdevLive(); return p ? JSON.parse(JSON.stringify(p.home)) : null; });
+intHandle('fdev-home', T => { const p = T && T.t ? fdevFor(T.W) : fdevLive(); return fdevHomeOut(p); });
 /* 홈 배경 사진: 고른 사진을 Finder 폴더(fdev-bg)에 복사해 두고 이름(해시)만 스타일에 적는다 */
 const FDEV_BG_DIR = () => path.join(app.getPath('userData'), 'fdev-bg');
 intHandle('fdev-bg-pick', async T => {
@@ -1288,7 +1332,8 @@ function createWindow(opts = {}) {
     const want = new Set(vs.map(t => t.view));
     for (const v of [...W.shown]) if (!want.has(v)) { try { win.contentView.removeChildView(v); } catch (e) {} W.shown.delete(v); }
     for (const t of vs) if (!W.shown.has(t.view)) { win.contentView.addChildView(t.view, 0); W.shown.add(t.view); }   // 웹 페이지는 맨 아래, 겉 화면(ui)은 맨 위
-    if (vs.length > 1) { const rc = splitRects(vs.length, W.split && W.split.mode, L, TOP, cw, h); vs.forEach((t, k) => t.view.setBounds(rc[k])); }
+    TABKIT.bars(W, vs.length > 1 ? { n: vs.length, L, y: TOP, w: cw, h } : null);
+    if (vs.length > 1) { const rc = TABKIT.rects(W, vs.length, L, TOP, cw, h); vs.forEach((t, k) => t.view.setBounds(rc[k])); }
     else if (vs[0]) vs[0].view.setBounds({ x: L, y: TOP, width: cw, height: h });
     if (W.side && W.side.view) {
       if (sideW) { if (!W.side.attached) { win.contentView.addChildView(W.side.view, 0); W.side.attached = true; } W.side.view.setBounds({ x: b.width - sideW, y: TOP, width: sideW, height: h }); }
@@ -1332,7 +1377,7 @@ function createWindow(opts = {}) {
       const act = Math.min(Math.max(0, R.active | 0), R.tabs.length - 1);
       const gmap = new Map();
       for (const g of (Array.isArray(R.groups) ? R.groups : [])) { if (!g || !g.id) continue; const gid = ++W.gseq; gmap.set(g.id, gid); W.groups.set(gid, { id: gid, name: String(g.name || '').slice(0, 40), color: GCOLORS.some(c => c.k === g.color) ? g.color : 'blue', collapsed: !!g.collapsed }); }
-      const made = R.tabs.map((x, i) => newTab(W, x.url, false, 0, { lazy: i !== act, title: x.title, pinned: !!x.pinned, group: gmap.get(x.g) || 0 }));
+      const made = R.tabs.map((x, i) => TABKIT.seenFrom(newTab(W, x.url, false, 0, { lazy: i !== act, title: x.title, pinned: !!x.pinned, group: gmap.get(x.g) || 0 }), x));
       cleanGroups(W);
       activateTab(W, made[act].id);
       if (opts.url) newTab(W, opts.url, true);
@@ -1351,6 +1396,7 @@ function setupSession(ses, part) {
   if (sessionsReady.has(ses)) return;
   sessionsReady.add(ses); sessionsReady.list.push(ses);
   adSetupSession(ses);
+  try { PCHAT.setupDisplayMedia(ses); } catch (e) {}   // 0.7: 화상 회의 사이트 · PersonChat 통화의 화면 공유 (사용자가 메뉴에서 고른 화면만)
   try { ses.protocol.handle('finder', serveInternal); } catch (e) {}
   ses.setUserAgent(ses.getUserAgent().replace(/Electron\/\S+\s?/, '').replace(/paticle-finder\/\S+\s?/i, '') + ' PaticleFinder/' + app.getVersion());
   // 카메라·마이크·위치·알림 같은 권한은 사이트마다 물어본다. 고른 것은 사이트별로 기억하고(시크릿 창은 이번만), 주소창 자물쇠에서 바꿀 수 있다
@@ -1400,7 +1446,7 @@ function setupSession(ses, part) {
       dlSave(); dlBroadcast();
       if (W) send(W, 'toast', state === 'completed' ? '다운로드 완료: ' + d.name : state === 'cancelled' ? '다운로드를 취소했어요: ' + d.name : '다운로드하지 못했어요: ' + d.name);
       d.speed = 0;
-      if (state === 'completed' && DB.settings.dlNotify && !d.incog) dlNotify(d);
+      if (state === 'completed' && DB.settings.dlNotify && !d.incog) dlNotify(d); try { BOOST.dlDone(d, state); } catch (e) {}
     });
     dlBroadcast();
     if (W) send(W, 'dl-open');
@@ -1863,6 +1909,7 @@ function pageMenu(W, pos) {
       { label: '휴대폰으로 (QR)', click: () => send(W, 'share-open', { tab: 'qr' }) },
       { label: 'Chat Space 로', enabled: !priv, click: () => send(W, 'share-open', { tab: 'space' }) },
       { label: 'Bang 메모로', enabled: !priv, click: () => send(W, 'share-open', { tab: 'bang' }) },
+      { label: 'PersonChat 대화로', enabled: !priv, click: () => PCHAT.share(t.url) },
       { type: 'separator' },
       { label: '주소 복사', click: () => { clipboard.writeText(t.url); send(W, 'toast', '주소를 복사했어요.'); } },
     ] },
@@ -1876,6 +1923,7 @@ function pageMenu(W, pos) {
     { label: '요소 숨기기 (마우스로 고르기)', enabled: web, click: () => fdevPick(W, t) },
     { label: '이 사이트 모양 바꾸기', enabled: web, click: () => fdevFocusSite(t) },
     { label: '페이지 글자 직접 고치기', enabled: web, click: () => pageEdit(W, t) },
+    { label: 'fDevelop 검사 도구 (반응형 · 접근성 · 디자인 · 성능)', accelerator: 'CmdOrCtrl+Shift+U', enabled: web, click: () => devkitOpen(W, t) },
     ...(((h) => fdevChain(h).some(x => DB.fdevLocal.siteCss[x]) || (DB.fdevLocal.hide[h] || []).length ? [{ label: '이 사이트에 내 CSS · 숨기기 적용', type: 'checkbox', checked: !DB.fdevLocal.offSites.includes(h), click: () => { const L = DB.fdevLocal; L.offSites = L.offSites.includes(h) ? L.offSites.filter(x => x !== h) : L.offSites.concat(h); saveDB(); fdevLocalApply(h); } }] : [])(fdevHostOf(t.url))),
     ...((DB.fdevLocal.hide[fdevHostOf(t.url)] || []).length ? [{ label: `이 사이트에서 숨긴 것 다시 보이기 (${DB.fdevLocal.hide[fdevHostOf(t.url)].length})`, click: () => { delete DB.fdevLocal.hide[fdevHostOf(t.url)]; saveDB(); fdevLocalApply(fdevHostOf(t.url)); send(W, 'toast', '숨긴 것을 모두 다시 보이게 했어요.'); } }] : []),
   ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || TOP) });
@@ -1907,6 +1955,7 @@ function tabMenu(W, id, pos) {
       ...(t.group ? [{ label: '그룹에서 빼기', click: () => groupRemove(W, id) }] : []),
     ]),
     { label: '탭 서랍에 넣기', enabled: !W.incognito && !t.pinned && isWeb(t.lazy || t.url), click: () => toDrawer(W, [id]) },
+      { label: '탭 정리 (같은 사이트 묶기 · 오래 안 본 탭)', enabled: !W.incognito, click: () => TABKIT.tidy(W) },
     { label: '탭 잠재우기 (메모리 아끼기)', enabled: canSleep(W, t), click: () => { if (sleepTab(W, t)) sendTabs(W); } },
     { label: t.pinned ? '고정 해제' : '탭 고정', click: () => setPinned(W, id, !t.pinned) },
     ...(inSplit(W, id)
@@ -1987,6 +2036,8 @@ function contextMenu(W, t, p) {
     items.push({ type: 'separator' });
   }
   if (p.selectionText && p.selectionText.trim() && isWeb(t.url) && !W.incognito) items.push({ label: '형광펜 칠하기', submenu: Object.entries(HL_COLORS).map(([k, n]) => ({ label: n, click: () => hlAdd(W, t, k, '') })) }, { label: '형광펜 + 메모 남기기', click: () => { W.ui.webContents.focus(); send(W, 'hl-note', { quote: p.selectionText.slice(0, 200) }); } });
+  TABKIT.clipMenu(W, t, p, items);
+  try { BOOST.ctxItems(W, t, p, items); } catch (e) {}
   if (p.selectionText && p.selectionText.trim()) items.push({ label: '선택한 글 읽어 주기', click: () => readAloud(W, t) }, { type: 'separator' });
   if (p.linkURL && /^https?:/i.test(p.linkURL) && !W.incognito) items.push({ label: '링크를 읽기 목록에 넣기', click: () => { if (!inReadlist(p.linkURL)) { DB.readlist.unshift({ url: p.linkURL, title: p.linkText || p.linkURL, ts: Date.now(), added: Date.now(), read: false }); saveDB(); syncSoon(); } send(W, 'toast', '읽기 목록에 넣었어요.'); } });
   if (!p.isEditable && isWeb(t.url) && !W.incognito) items.push({ label: '이 페이지를 읽기 목록에 넣기 / 빼기', click: () => rlToggle(W, t) }, { label: '이 부분이 바뀌면 알려 주기', click: () => watchAdd(W, t, p.x, p.y) }, { label: '이 페이지가 바뀌면 알려 주기', click: () => watchAdd(W, t) }, { type: 'separator' });
@@ -2044,6 +2095,8 @@ function onKey(W, e, input, t) {
   else if (input.alt && !c && (k === '.' || k === '>')) rateStep(W, cur, 1);
   else if (input.alt && !c && (k === ',' || k === '<')) rateStep(W, cur, -1);
   else if (c && input.shift && k === 'a') openPalette(W, 'tabs');
+  else if (c && input.shift && k === 'm') PCHAT.open();
+  else if (c && input.shift && k === 'u') devkitOpen(W, cur);
   else if (c && !input.shift && k === 't') newTab(W, newTabUrl(), true);
   else if (c && input.shift && k === 't') reopenTab(W);
   else if (c && !input.shift && k === 'd') { if (cur) toggleBookmark(W, cur); }
@@ -2132,8 +2185,8 @@ async function rateStep(W, t, dir) {
   const i = RATES.indexOf(RATES.reduce((p, c) => Math.abs(c - st.rate) < Math.abs(p - st.rate) ? c : p, 1));
   mediaAct(W, t.id, 'rate', RATES[Math.max(0, Math.min(RATES.length - 1, i + dir))]);
 }
-ipcMain.handle('finder:media', e => { const W = winOf(e); return W ? mediaList(W) : []; });
-ipcMain.on('finder:media-act', (e, d) => { const W = winOf(e); if (W && d) mediaAct(W, d.id, String(d.act || ''), d.v); });
+ipcMain.handle('finder:media', e => { const W = winOf(e); return W ? TABKIT.mediaAll(W) : []; });   // 0.7: 모든 창의 영상 · 소리
+ipcMain.on('finder:media-act', (e, d) => { const W = winOf(e); if (W && d) TABKIT.mediaDo(W, d); });
 
 /* ---------------- 휴대폰으로 보내기 (QR 코드) ----------------
    지금 페이지 주소를 QR 코드로 보여 준다. 그림은 이 PC 에서 만들고 어디에도 보내지 않는다. */
@@ -2411,6 +2464,7 @@ async function runMacro(id, W0) {
   let err = '', i = 0;
   try {
     await waitLoad(20000);
+    { const cnd = BOOST.macroCond(m.id); if (cnd && !wc.isDestroyed()) { const seen = await wc.executeJavaScriptInIsolatedWorld(1012, [{ code: 'document.body?document.body.innerText.includes(' + JSON.stringify(cnd) + '):false' }], true).catch(() => false); if (!seen) { err = '시작 페이지에 "' + cnd + '" 이(가) 없어 이번에는 건너뛰었어요'; i = m.steps.length; setTimeout(() => { try { closeTab(W, t.id); } catch (e) {} }, 300); } } }
     for (; i < m.steps.length; i++) {
       if (wc.isDestroyed()) { err = '탭이 닫혀서 멈췄어요'; break; }
       const s = m.steps[i];
@@ -3014,7 +3068,7 @@ function restoreTabs(W, R) {
   const gmap = new Map();
   for (const g of (Array.isArray(R.groups) ? R.groups : [])) { if (!g || !g.id) continue; const gid = ++W.gseq; gmap.set(g.id, gid); W.groups.set(gid, { id: gid, name: String(g.name || '').slice(0, 40), color: GCOLORS.some(c => c.k === g.color) ? g.color : 'blue', collapsed: !!g.collapsed }); }
   const act = Math.min(Math.max(0, R.active | 0), R.tabs.length - 1);
-  const made = R.tabs.map((x, i) => newTab(W, x.url, false, 0, { lazy: i !== act, title: x.title, pinned: !!x.pinned, group: gmap.get(x.g) || 0 }));
+  const made = R.tabs.map((x, i) => TABKIT.seenFrom(newTab(W, x.url, false, 0, { lazy: i !== act, title: x.title, pinned: !!x.pinned, group: gmap.get(x.g) || 0 }), x));
   cleanGroups(W);
   if (made[act]) activateTab(W, made[act].id);
 }
@@ -3469,8 +3523,8 @@ put(k,P.slice(at,m[1]));pos=m[1];prev=k;});
 const rest=P.slice(pos);let tg=-1;for(let q=prev+1;q<N;q++)if(!r.inL[q]){tg=q;break;}
 if(rest){if(tg>=0)put(tg,rest);else{let q=N-1;while(q>0&&r.inL[q]&&out[q]&&out[q].trim()===r.os[q].trim())q--;put(q,rest);}}}
 r.ns.forEach((x,k)=>{let t=out[k]==null?'':out[k];if(k===0&&t)t=lead+t.replace(/^\\s+/,'');if(k===N-1)t=t.replace(/\\s+$/,'')+trail;x.data=t;});
-r.after=r.ns.map(x=>x.data);});return true})()`;
-const TR_RESTORE = key => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return;for(const r of s.rows)if(r.after)r.ns.forEach((x,k)=>{if(x.isConnected&&x.data===r.after[k])x.data=r.os[k];});delete window.__ftr})()`;
+r.after=r.ns.map(x=>x.data);try{const pe=r.ns[0].parentElement;if(pe&&!pe.hasAttribute('title')){pe.setAttribute('title','원문: '+r.os.join('').replace(/\\s+/g,' ').trim().slice(0,600));pe.setAttribute('data-ftr-t','1');}}catch(e){}});return true})()`;
+const TR_RESTORE = key => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return;for(const r of s.rows)if(r.after)r.ns.forEach((x,k)=>{if(x.isConnected&&x.data===r.after[k])x.data=r.os[k];});document.querySelectorAll('[data-ftr-t]').forEach(e=>{e.removeAttribute('title');e.removeAttribute('data-ftr-t');});delete window.__ftr})()`;
 const trJS = (t, code) => t.view.webContents.executeJavaScriptInIsolatedWorld(1052, [{ code }]);
 const trNew = () => ({ state: 'idle', n: 0, total: 0, en: false, key: '', err: '' });
 
@@ -3523,6 +3577,7 @@ async function trOnLoaded(t) {
   if (en !== t.tr.en) { t.tr.en = en; trPush(); }
   if (!en || noTr(t.url)) return;
   const X = W_of(t); if (!X) return;
+  if (BOOST.trAlways(t.url)) { trToggle(X, t, 'on'); return; }
   if (DB.settings.trAuto) { trToggle(X, t, 'on'); return; }
   const h = siteKey(t.url);
   if (X.active === t.id && !TR.offered.has(h)) { TR.offered.add(h); send(X, 'tr-offer'); }
@@ -3549,11 +3604,20 @@ const COMMANDS = [
   ['readlist', '이 페이지를 읽기 목록에 넣기 / 빼기', '', (W, t) => rlToggle(W, t)],
   ['send', 'Chat Space · Bang 으로 보내기', '', W => send(W, 'share-open', { tab: 'space' })],
   ['notifs', '알림 센터 (메일 · 메신저)', '', W => send(W, 'notif-open')],
+  ['personchat', 'Paticle PersonChat 열기 (메신저 · 메일 · 통화 · 회의)', 'Ctrl+Shift+M', () => PCHAT.open()],
+  ['personchat-share', '이 페이지를 PersonChat 대화로 보내기', '', (W, t) => { if (t && isWeb(t.url) && !W.incognito) PCHAT.share(t.url); }],
   ['tools', '도구함 (페이지 감시 · 동작 기록 · 세션)', '', W => openInternal(W, 'tools')],
   ['watch-page', '이 페이지가 바뀌면 알려 주기 (페이지 감시)', '', (W, t) => watchAdd(W, t)],
   ['rec-start', '동작 기록 시작 (매크로)', '', (W, t) => recStart(W, t)],
   ['rec-stop', '동작 기록 끝내고 저장', '', (W, t) => recStop(W, t)],
   ['session-save', '지금 탭들을 세션으로 저장', '', W => sessionSave(W)],
+  ['tidy', '탭 정리: 같은 사이트 묶기 · 오래 안 본 탭 · 중복 탭', '', W => TABKIT.tidy(W)],
+  ['tidy-group', '같은 사이트 탭을 그룹으로 묶기', '', W => TABKIT.groupAll(W)],
+  ['tidy-old', '오래 안 본 탭을 탭 서랍에 넣기', '', W => TABKIT.oldToDrawer(W)],
+  ['clip-sel', '고른 글을 클립에 저장', '', (W, t) => TABKIT.clipSelection(W, t)],
+  ['clips', '보관함: 클립 보기', '', W => openInternal(W, 'library', 'clips')],
+  ['media-pause-all', '모든 창의 영상 · 소리 멈추기', '', W => TABKIT.mediaDo(W, { act: 'pause-all' })],
+  ['split-even', '화면 분할 칸 크기 반반으로', '', W => { if (W.split) { W.split.rx = W.split.ry = 0.5; W.layout(); } }],
   ['dedupe', '중복 탭 닫기 (같은 주소)', '', W => closeDuplicates(W)],
   ['drawer-this', '이 탭을 탭 서랍에 넣기', '', (W, t) => { if (t && toDrawer(W, [t.id])) send(W, 'toast', '탭 서랍에 넣었어요. 새 탭 화면에서 다시 열 수 있어요.'); }],
   ['drawer-others', '다른 탭 모두 탭 서랍에 넣기', '', W => { const n = toDrawer(W, W.order.filter(x => x !== W.active)); send(W, 'toast', n ? `탭 ${n}개를 탭 서랍에 넣었어요.` : '넣을 탭이 없어요.'); }],
@@ -3583,7 +3647,9 @@ const COMMANDS = [
   ['history', '방문 기록', 'Ctrl+H', W => openInternal(W, 'library', 'history')],
   ['tasks', '작업 관리자 (메모리·CPU)', 'Shift+Esc', W => openInternal(W, 'tasks')],
   ['fdevelop', 'Paticle fDevelop: 테마, 단추, 홈 화면 꾸미기', '', () => fdevOpen()],
+  ['inspect', 'fDevelop 검사 도구: 반응형, 접근성, 디자인, 성능, 네트워크', 'Ctrl+Shift+U', (W, t) => devkitOpen(W, t)],
   ['hide-el', '요소 숨기기: 페이지에서 마우스로 골라 숨기기', '', (W, t) => fdevPick(W, t)],
+  ['fdev-styles', 'fDevelop 스타일 둘러보기 (웹 아이디어스)', '', W => newTab(W, fstOrigin() + '/styles.html', true)],
   ['site-look', '이 사이트 모양 바꾸기: 글자 크기, 글꼴, 색', '', (W, t) => fdevFocusSite(t)],
   ['edit-page', '페이지 글자 직접 고치기 (임시)', '', (W, t) => pageEdit(W, t)],
   ['bookmarks', '북마크 관리', 'Ctrl+Shift+O', W => openInternal(W, 'library', 'bookmarks')],
@@ -3601,6 +3667,7 @@ const COMMANDS = [
   ['clear', '인터넷 사용 기록 삭제', '', W => clearData(W)],
   ['zoom-reset', '확대/축소 원래대로', 'Ctrl+0', (W, t) => { if (t) zoomBy(W, t, 0); }],
   ['devtools', '개발자 도구', 'F12', (W, t) => t && t.view.webContents.toggleDevTools()],
+  ['remote-tabs', '다른 기기의 탭 (이어 보기)', '', W => openInternal(W, 'library', 'devices')],
   ['update', '업데이트 확인', '', W => checkUpdatesNow(W)],
 ];
 /** 팔레트 계산기: 숫자와 + - * / % ^ ( ) 만 받는다 (eval 을 쓰지 않음) */
@@ -3639,6 +3706,7 @@ function paletteResults(W, q, mode) {
     add({ k: 'tab', win: X.win.id, id, title: t.title || u, url: u, fav: t.favicon || '', sub: (wi ? '다른 창 · ' : '') + (t.sleeping ? '잠든 탭 · ' : '') + (id === X.active && X === W ? '지금 보는 탭' : 'Enter 로 이동'), boost: wi ? 0 : 5 }, score(q, t.title, u));
   }));
   if (q) { const c = calc(q); if (c !== null) out.push({ k: 'calc', title: '= ' + c, sub: 'Enter 로 결과 복사', v: c, s: 500 }); }
+  if (q) { const u = BOOST.unit(q); if (u) out.push({ k: 'calc', title: '= ' + u.text, sub: u.sub, v: u.text, s: 490 }); }
   if (mode !== 'tabs') {
     DB.macros.forEach(m => add({ k: 'macro', id: m.id, title: '실행: ' + m.name, sub: `동작 ${m.steps.length}개${m.daily ? ' · 매일 ' + m.daily : ''}`, boost: q ? 4 : -30 }, score(q, m.name, m.start, '자동 실행 매크로')));
     DB.apps.forEach(a => add({ k: 'app', id: a.id, title: '앱 열기: ' + a.name, sub: hostOf(a.url), boost: q ? 4 : -40 }, score(q, a.name, '앱', a.url)));
@@ -3746,59 +3814,159 @@ ipcMain.on('finder:palette-go', (e, it) => {
   else if (it.k === 'cmd') { const c = COMMANDS.find(x => x[0] === it.id); if (c) { try { c[3](W, cur); } catch (x) {} } }
 });
 
-/* ---------------- Paticle 계정 동기화 (북마크 · 설정) ----------------
+/* ---------------- Paticle 계정 동기화 (북마크 · 설정 · fDevelop · 열린 탭) ----------------
    Finder 는 로그인 정보(토큰)를 직접 다루지 않는다. Paticle 웹(https://paticle.com, Finder 안에서 로그인된 화면)이
    자기 로그인으로 서버(finder_sync 표, 본인만 읽고 쓰기)와 주고받고, Finder 는 합치기만 한다.
-   - 올리는 것: 북마크(지운 기록 포함), 설정(검색 엔진·새 탭·홈·시작·탭 절전·한국 광고 목록), 광고 차단 예외 사이트
-   - 올리지 않는 것: 방문 기록, 비밀번호, 다운로드, 사이트 권한
-   - 설정에서 켜야만 동작한다 (기본은 꺼짐). 시크릿 창은 관계없다. */
+   웹은 Finder 가 합친 결과를 통째로 저장하므로, 항목을 늘려도 웹을 고칠 필요가 없다.
+   - 올리는 것(항목마다 끌 수 있다): 북마크(지운 기록 포함), 설정, 광고 차단 예외 사이트, 읽기 목록, 형광펜 · 메모,
+     fDevelop 스타일 팩(검색 단축어 포함, 사진 제외, 지운 팩 기록), 열린 탭(창마다 주소와 제목, 기기 이름)
+   - 올리지 않는 것: 방문 기록, 비밀번호, 다운로드, 사이트 권한, 시크릿 창, fDevelop 의 이 컴퓨터 전용 CSS · 숨긴 요소
+   - 끈 항목과 이 버전이 모르는 항목은 서버에 있던 것을 그대로 돌려준다 (다른 기기 것을 지우지 않게)
+   - 설정에서 켜야만 동작한다 (기본은 꺼짐). */
 const SYNC_KEYS = ['search', 'newtab', 'home', 'startup', 'sleep', 'adKr', 'adCookie', 'theme', 'accent', 'gestures', 'trAuto'];
+const SYNC_WHAT = { bm: '북마크', set: '설정 (검색 엔진, 새 탭, 테마 등)', ad: '광고 차단 예외 사이트', rl: '읽기 목록', hl: '형광펜 · 메모', fdev: 'fDevelop 스타일과 검색 단축어', tabs: '열린 탭 (다른 기기에서 이어 보기)' };
+const SYNC_TABS_KEEP = 30 * 864e5;   // 30일 동안 소식이 없는 기기의 탭 목록은 지운다
+let SYNC_REMOTE = null, SYNC_TABS_H = '';
 function bmTomb(url) { DB.bmDel = DB.bmDel.filter(x => x.url !== url).concat({ url, ts: Date.now() }).slice(-500); }
+function syncFix() {
+  const s = DB.sync;
+  if (!s.what || typeof s.what !== 'object') s.what = {};
+  for (const k of Object.keys(SYNC_WHAT)) s.what[k] = s.what[k] !== false;
+  for (const k of Object.keys(s.what)) if (!(k in SYNC_WHAT)) delete s.what[k];
+  if (!Array.isArray(s.devices)) s.devices = [];
+  if (!Array.isArray(s.fdevDel)) s.fdevDel = [];
+  if (!Array.isArray(s.fdevKnown)) s.fdevKnown = null;
+  if (!s.device || !/^[0-9a-f]{12}$/.test(String(s.device.id || ''))) s.device = { id: require('crypto').randomBytes(6).toString('hex'), name: deviceNameDefault() };
+  s.device.name = String(s.device.name || '').trim().slice(0, 40) || deviceNameDefault();
+  return s;
+}
+function deviceNameDefault() { try { return String(require('os').hostname() || '').slice(0, 40) || '내 컴퓨터'; } catch (e) { return '내 컴퓨터'; } }
+const syncWhat = k => syncFix().what[k] !== false;
+/* 스타일 팩을 올릴 때는 이 컴퓨터에만 있는 사진을 뺀다 (.fdev 내보내기와 같다) */
+function fdevForSync(p) {
+  const o = JSON.parse(JSON.stringify(p)), local = v => typeof v === 'string' && v !== '' && !/^https?:\/\//i.test(v);
+  try { if (o.home && o.home.bg) o.home.bg.img = ''; } catch (e) {}
+  try { for (const w of (o.home && Array.isArray(o.home.widgets) ? o.home.widgets : [])) if (local(w.img)) w.img = ''; } catch (e) {}
+  try { for (const x of (o.home && Array.isArray(o.home.stickers) ? o.home.stickers : [])) if (local(x.img)) x.img = ''; } catch (e) {}
+  return o;
+}
+/* 지금 열린 탭 (시크릿 창 제외, 창 10개 · 창마다 탭 100개까지) */
+function syncMyTabs() {
+  const out = [];
+  for (const W of wins.values()) {
+    if (W.incognito) continue;
+    const L = [];
+    for (const id of W.order) { const t = W.tabs.get(id), u = t && (t.lazy || t.url); if (!isWeb(u) || u.length > 2000) continue; L.push({ u, t: String(t.title || '').slice(0, 200) }); if (L.length >= 100) break; }
+    if (L.length) out.push(L); if (out.length >= 10) break;
+  }
+  return out;
+}
+/* 서버에 있는 기기별 탭 목록을 검사해서 읽는다 (내 기기는 뺀다) */
+function syncDevicesFrom(R, myId) {
+  const t = R && R.tabs, out = [];
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return out;
+  for (const [id, d] of Object.entries(t).slice(0, 30)) {
+    if (!/^[0-9a-f]{12}$/.test(id) || id === myId || !d || typeof d !== 'object') continue;
+    const ts = +d.ts || 0; if (!ts || Date.now() - ts > SYNC_TABS_KEEP) continue;
+    const wl = (Array.isArray(d.wins) ? d.wins : []).slice(0, 10).map(L => (Array.isArray(L) ? L : []).slice(0, 100).filter(x => x && typeof x.u === 'string' && isWeb(x.u) && x.u.length <= 2000).map(x => ({ u: x.u, t: String(x.t || '').slice(0, 200) }))).filter(L => L.length);
+    out.push({ id, name: String(d.name || '다른 기기').slice(0, 40), ts: Math.min(ts, Date.now()), wins: wl });
+  }
+  return out.sort((a, b) => b.ts - a.ts).slice(0, 8);
+}
 function syncPayload() {
-  const st = {}; for (const k of SYNC_KEYS) st[k] = DB.settings[k];
-  return { v: 1, bookmarks: DB.bookmarks.slice(0, 5000).map(b => ({ url: b.url, title: String(b.title || '').slice(0, 300), ts: +b.ts || 0 })),
-    bmDel: DB.bmDel.slice(-500), settings: st, setT: DB.setT || 0, adAllow: DB.ad.allow.slice(0, 500), adT: DB.ad.t || 0,
-    readlist: DB.readlist.slice(0, 1000), rlDel: DB.rlDel.slice(-500), hl: hlForSync() };
+  const S = syncFix(), R = SYNC_REMOTE && SYNC_REMOTE.v === 1 ? SYNC_REMOTE : {}, out = {};
+  for (const [k, v] of Object.entries(R)) if (!['__proto__', 'constructor', 'prototype'].includes(k)) out[k] = v;   // 끈 항목 · 모르는 항목은 서버 것 그대로
+  out.v = 1;
+  if (syncWhat('bm')) { out.bookmarks = DB.bookmarks.slice(0, 5000).map(b => ({ url: b.url, title: String(b.title || '').slice(0, 300), ts: +b.ts || 0 })); out.bmDel = DB.bmDel.slice(-500); }
+  if (syncWhat('set')) { const st = {}; for (const k of SYNC_KEYS) st[k] = DB.settings[k]; out.settings = st; out.setT = DB.setT || 0; }
+  if (syncWhat('ad')) { out.adAllow = DB.ad.allow.slice(0, 500); out.adT = DB.ad.t || 0; }
+  if (syncWhat('rl')) { out.readlist = DB.readlist.slice(0, 1000); out.rlDel = DB.rlDel.slice(-500); }
+  if (syncWhat('hl')) out.hl = hlForSync();
+  if (syncWhat('fdev')) out.fdev = { packs: DB.fdev.packs.slice(0, FDEV_MAX).map(fdevForSync), del: S.fdevDel.slice(-200) };
+  const tabs = {};
+  for (const d of syncDevicesFrom(R, S.device.id)) tabs[d.id] = { name: d.name, ts: d.ts, wins: d.wins };
+  if (syncWhat('tabs')) { const mine = syncMyTabs(); SYNC_TABS_H = JSON.stringify(mine); tabs[S.device.id] = { name: S.device.name, ts: Date.now(), wins: mine }; }
+  out.tabs = tabs;   // 열린 탭을 끄면 이 기기 줄은 서버에서 빠진다
+  return out;
+}
+/* fDevelop 스타일 팩 합치기: id 기준, 나중에 고친 쪽. 지운 팩은 지운 시각으로 비교한다.
+   이 컴퓨터에서 지운 것은 "지난번에 맞출 때 있었는데 지금 없는 팩" 으로 알아낸다 (fDevelop 코드를 건드리지 않으려고) */
+function fdevSyncMerge(RF) {
+  const S = syncFix(), now = Date.now(), have = new Set(DB.fdev.packs.map(p => p.id));
+  if (Array.isArray(S.fdevKnown)) for (const id of S.fdevKnown) if (!have.has(id)) S.fdevDel.push({ id, ts: now });
+  const del = new Map();
+  for (const x of S.fdevDel.concat(RF && Array.isArray(RF.del) ? RF.del : [])) if (x && /^[0-9a-f]{8}$/.test(String(x.id)) && +x.ts > 0) del.set(x.id, Math.max(del.get(x.id) || 0, Math.min(+x.ts, now)));
+  let changed = false;
+  for (const r of (RF && Array.isArray(RF.packs) ? RF.packs : []).slice(0, 60)) {
+    if (!r || !/^[0-9a-f]{8}$/.test(String(r.id))) continue;
+    const rt = Math.min(+r.ts || 0, now); if ((del.get(r.id) || 0) >= rt) continue;
+    let p; try { p = fdevClean(r, r.id); } catch (e) { p = null; } if (!p) continue;
+    p.ts = rt;
+    const i = DB.fdev.packs.findIndex(x => x.id === p.id);
+    if (i < 0) { if (DB.fdev.packs.length >= FDEV_MAX) continue; DB.fdev.packs.push(p); changed = true; }
+    else if (rt > (+DB.fdev.packs[i].ts || 0)) {
+      const mine = DB.fdev.packs[i];
+      try { if (mine.home && mine.home.bg && mine.home.bg.img && p.home && p.home.bg && !p.home.bg.img) p.home.bg.img = mine.home.bg.img; } catch (e) {}   // 이 컴퓨터의 배경 사진은 지키기
+      DB.fdev.packs[i] = p; changed = true;
+    }
+  }
+  const before = DB.fdev.packs.length;
+  DB.fdev.packs = DB.fdev.packs.filter(p => !((del.get(p.id) || 0) >= (+p.ts || 0)));
+  if (DB.fdev.packs.length !== before) changed = true;
+  if (DB.fdev.active && !DB.fdev.packs.some(p => p.id === DB.fdev.active)) { DB.fdev.active = ''; changed = true; }
+  for (const sp of DB.spaces) if (sp.fdev && !DB.fdev.packs.some(p => p.id === sp.fdev)) sp.fdev = '';
+  for (const id of Object.keys(DB.fdevHist)) if (!DB.fdev.packs.some(p => p.id === id)) delete DB.fdevHist[id];
+  S.fdevDel = [...del.entries()].map(([id, ts]) => ({ id, ts })).filter(x => now - x.ts < 180 * 864e5).sort((a, b) => a.ts - b.ts).slice(-200);
+  S.fdevKnown = DB.fdev.packs.map(p => p.id);
+  if (changed) { try { fdevApply(); } catch (e) {} }
 }
 function syncMerge(R) {
-  if (!R || typeof R !== 'object' || R.v !== 1) return;   // 서버에 아직 없거나 모르는 형식: 내 것을 그대로 올린다
+  if (!R || typeof R !== 'object' || R.v !== 1) { SYNC_REMOTE = null; if (syncWhat('fdev')) fdevSyncMerge(null); return; }   // 서버에 아직 없거나 모르는 형식: 내 것을 그대로 올린다
+  SYNC_REMOTE = R;
   const okUrl = u => typeof u === 'string' && isWeb(u) && u.length <= 2000;
-  // 북마크: 주소 기준으로 합치고, 더 늦게 지운 것은 지운다. 같은 주소는 더 최근에 고친 제목을 쓴다
-  const del = new Map();
-  for (const x of DB.bmDel.concat(Array.isArray(R.bmDel) ? R.bmDel : [])) if (x && okUrl(x.url)) del.set(x.url, Math.max(del.get(x.url) || 0, +x.ts || 0));
-  const byUrl = new Map(DB.bookmarks.map(b => [b.url, b]));
-  const order = DB.bookmarks.map(b => b.url);
-  for (const r of (Array.isArray(R.bookmarks) ? R.bookmarks : []).slice(0, 5000)) {
-    if (!r || !okUrl(r.url)) continue;
-    const mine = byUrl.get(r.url), rt = +r.ts || 0;
-    if (!mine) { byUrl.set(r.url, { url: r.url, title: String(r.title || r.url).slice(0, 300), ts: rt }); order.push(r.url); }
-    else if (rt > (+mine.ts || 0)) { mine.title = String(r.title || mine.title).slice(0, 300); mine.ts = rt; }
+  if (syncWhat('bm')) {
+    // 북마크: 주소 기준으로 합치고, 더 늦게 지운 것은 지운다. 같은 주소는 더 최근에 고친 제목을 쓴다
+    const del = new Map();
+    for (const x of DB.bmDel.concat(Array.isArray(R.bmDel) ? R.bmDel : [])) if (x && okUrl(x.url)) del.set(x.url, Math.max(del.get(x.url) || 0, +x.ts || 0));
+    const byUrl = new Map(DB.bookmarks.map(b => [b.url, b]));
+    const order = DB.bookmarks.map(b => b.url);
+    for (const r of (Array.isArray(R.bookmarks) ? R.bookmarks : []).slice(0, 5000)) {
+      if (!r || !okUrl(r.url)) continue;
+      const mine = byUrl.get(r.url), rt = +r.ts || 0;
+      if (!mine) { byUrl.set(r.url, { url: r.url, title: String(r.title || r.url).slice(0, 300), ts: rt }); order.push(r.url); }
+      else if (rt > (+mine.ts || 0)) { mine.title = String(r.title || mine.title).slice(0, 300); mine.ts = rt; }
+    }
+    DB.bookmarks = order.map(u => byUrl.get(u)).filter(b => !(del.has(b.url) && del.get(b.url) >= (+b.ts || 0)));
+    DB.bmDel = [...del.entries()].map(([url, ts]) => ({ url, ts })).filter(x => Date.now() - x.ts < 180 * 864e5).sort((a, b) => a.ts - b.ts).slice(-500);
   }
-  DB.bookmarks = order.map(u => byUrl.get(u)).filter(b => !(del.has(b.url) && del.get(b.url) >= (+b.ts || 0)));
-  DB.bmDel = [...del.entries()].map(([url, ts]) => ({ url, ts })).filter(x => Date.now() - x.ts < 180 * 864e5).sort((a, b) => a.ts - b.ts).slice(-500);
-  // 설정·광고 예외: 더 나중에 바꾼 쪽
-  if ((+R.setT || 0) > (DB.setT || 0) && R.settings && typeof R.settings === 'object') {
+  // 설정: 더 나중에 바꾼 쪽
+  if (syncWhat('set') && (+R.setT || 0) > (DB.setT || 0) && R.settings && typeof R.settings === 'object') {
     const before = DB.settings.adKr;
     const pick = {}; for (const k of SYNC_KEYS) if (k in R.settings) pick[k] = R.settings[k];
     DB.settings = cleanSettings({ ...DB.settings, ...pick }); DB.setT = +R.setT;
     if (before !== DB.settings.adKr) rebuildAdblock();
-    setTimeout(applyTheme, 0);   // 다른 PC 에서 바꾼 테마·강조색도 바로 적용
+    setTimeout(applyTheme, 0);   // 다른 PC 에서 바꾼 테마 · 강조색도 바로 적용
   }
   // 읽기 목록: 주소 기준, 더 늦게 바뀐 쪽 (읽음 표시 포함). 지운 기록이 더 나중이면 지운다
-  { const del = new Map(); for (const x of DB.rlDel.concat(Array.isArray(R.rlDel) ? R.rlDel : [])) if (x && okUrl(x.url)) del.set(x.url, Math.max(del.get(x.url) || 0, +x.ts || 0));
+  if (syncWhat('rl')) { const del = new Map(); for (const x of DB.rlDel.concat(Array.isArray(R.rlDel) ? R.rlDel : [])) if (x && okUrl(x.url)) del.set(x.url, Math.max(del.get(x.url) || 0, +x.ts || 0));
     const m = new Map(DB.readlist.map(x => [x.url, x]));
     for (const r of (Array.isArray(R.readlist) ? R.readlist : []).slice(0, 1000)) { if (!r || !okUrl(r.url)) continue; const mine = m.get(r.url); if (!mine || (+r.ts || 0) > (+mine.ts || 0)) m.set(r.url, { url: r.url, title: String(r.title || r.url).slice(0, 300), ts: +r.ts || 0, added: +r.added || +r.ts || 0, read: !!r.read }); }
     DB.readlist = [...m.values()].filter(x => !(del.has(x.url) && del.get(x.url) >= (+x.ts || 0))).sort((a, b) => (b.added || 0) - (a.added || 0)).slice(0, 1000);
     DB.rlDel = [...del.entries()].map(([url, ts]) => ({ url, ts })).filter(x => Date.now() - x.ts < 180 * 864e5).slice(-500); }
   // 하이라이트: 페이지마다 id 기준으로 합친다 (지운 것은 del 표시로)
-  if (R.hl && typeof R.hl === 'object') for (const [u, list] of Object.entries(R.hl).slice(0, 3000)) {
+  if (syncWhat('hl') && R.hl && typeof R.hl === 'object') for (const [u, list] of Object.entries(R.hl).slice(0, 3000)) {
     if (!okUrl(u) || !Array.isArray(list)) continue;
     const m = new Map((DB.hl[u] || []).map(h => [h.id, h]));
     for (const h of list.slice(0, 200)) { if (!h || typeof h.id !== 'string' || typeof h.quote !== 'string') continue; const mine = m.get(h.id); if (!mine || (+h.ts || 0) > (+mine.ts || 0)) m.set(h.id, hlClean(h)); }
     DB.hl[u] = [...m.values()];
   }
-  if ((+R.adT || 0) > (DB.ad.t || 0) && Array.isArray(R.adAllow)) { DB.ad.allow = R.adAllow.filter(x => typeof x === 'string' && x.length <= 253).slice(0, 500); DB.ad.t = +R.adT; }
+  if (syncWhat('ad') && (+R.adT || 0) > (DB.ad.t || 0) && Array.isArray(R.adAllow)) { DB.ad.allow = R.adAllow.filter(x => typeof x === 'string' && x.length <= 253).slice(0, 500); DB.ad.t = +R.adT; }
+  if (syncWhat('fdev')) fdevSyncMerge(R.fdev);
+  // 다른 기기의 열린 탭 (이어 보기)
+  const S = syncFix(); S.devices = syncDevicesFrom(R, S.device.id);
 }
+// 열린 탭이 바뀌었으면 10분마다 한 번 맞춘다
+setInterval(() => { try { if (DB.sync.on && syncWhat('tabs') && JSON.stringify(syncMyTabs()) !== SYNC_TABS_H) syncNow(); } catch (e) {} }, 10 * 60000);
 const PATICLE = 'https://paticle.com';
 /* fDevelop: paticle.com 검색 결과 화면에 스타일 값을 건넨다 (값만, 코드 아님). 이 탭이 있는 창의 스타일을 쓴다 */
 function fdevSearchFor(W) {
@@ -3842,7 +4010,10 @@ function syncNow() {
 }
 function syncSoon() { if (!DB.sync.on) return; clearTimeout(SYNC.soonT); SYNC.soonT = setTimeout(syncNow, 15000); }
 function syncStart(now) { clearInterval(SYNC.timer); if (!DB.sync.on) return; SYNC.timer = setInterval(syncNow, 30 * 60000); if (now) syncNow(); else setTimeout(syncNow, 8000); }
-intHandle('sync-state', () => ({ on: DB.sync.on, last: DB.sync.last, account: DB.sync.account, err: DB.sync.err, busy: !!SYNC.view }));
+intHandle('sync-state', () => { const S = syncFix(); return { on: S.on, last: S.last, account: S.account, err: S.err, busy: !!SYNC.view, what: { ...S.what }, labels: SYNC_WHAT, device: S.device.name, devices: S.devices.length }; });
+intHandle('sync-what', (T, k, on) => { const S = syncFix(); if (!(k in SYNC_WHAT)) return false; S.what[k] = !!on; if (k === 'fdev' && on) S.fdevKnown = null; saveDB(); syncSoon(); return true; });
+intHandle('sync-device', (T, name) => { const S = syncFix(); S.device.name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 40) || deviceNameDefault(); saveDB(); syncSoon(); return S.device.name; });
+intHandle('remote-tabs', () => { const S = syncFix(); return { on: !!S.on, tabsOn: S.what.tabs !== false, last: S.last, me: S.device.name, devices: S.devices.map(d => ({ id: d.id, name: d.name, ts: d.ts, wins: d.wins })) }; });
 intHandle('sync-set', (T, on) => { DB.sync.on = !!on; if (!on) { DB.sync.err = ''; closeSyncView(); clearInterval(SYNC.timer); } saveDB(); if (on) syncStart(true); return true; });
 intHandle('sync-now', () => { DB.sync.err = ''; syncNow(); return true; });
 
@@ -3939,6 +4110,7 @@ ipcMain.on('finder:menu', (e, pos) => {
     { label: '인쇄', accelerator: 'CmdOrCtrl+P', click: () => wc && wc.print() },
     { label: '다른 이름으로 페이지 저장', accelerator: 'CmdOrCtrl+S', click: () => t && savePage(W, t) },
     { type: 'separator' },
+    { label: 'Paticle PersonChat (메신저 · 메일 · 통화)', accelerator: 'CmdOrCtrl+Shift+M', enabled: !W.incognito, click: () => PCHAT.open() },
     { label: '화면 분할', submenu: splitMenu(W) },
     { label: '사이드바 (Paticle · 웹 패널)', accelerator: 'CmdOrCtrl+Shift+B', enabled: !W.incognito, click: () => (W.side && W.side.open ? closeSide(W) : openSide(W, 'home')) },
     { label: '세로 탭', type: 'checkbox', checked: !!DB.settings.vtabs, click: () => { DB.settings.vtabs = !DB.settings.vtabs; DB.setT = Date.now(); saveDB(); vtApplyAll(); } },
@@ -3990,7 +4162,7 @@ ipcMain.on('finder:site-clear', async (e, origin) => {
   delete DB.perms[origin]; saveDB();
   send(W, 'toast', '사이트 데이터를 지웠어요.'); const t = W.tabs.get(W.active); if (t) t.view.webContents.reload();
 });
-ipcMain.on('finder:open-internal', (e, name) => { const W = winOf(e); if (!W) return; if (/^(history|bookmarks|readlist|highlights|downloads)$/.test(name)) openInternal(W, 'library', name); else if (/^(settings|library|tasks|tools)$/.test(name)) openInternal(W, name); });
+ipcMain.on('finder:open-internal', (e, name) => { const W = winOf(e); if (!W) return; if (/^(history|bookmarks|readlist|highlights|downloads|clips)$/.test(name)) openInternal(W, 'library', name); else if (/^(settings|library|tasks|tools)$/.test(name)) openInternal(W, name); });
 ipcMain.on('finder:reader', e => { const W = winOf(e); if (W) toggleReader(W, W.tabs.get(W.active)); });
 ipcMain.on('finder:side', (e, pos) => { const W = winOf(e); if (W) sideMenu(W, pos); });
 // 주소창 오른쪽 클릭 메뉴
@@ -4062,6 +4234,70 @@ async function clearData(W) {
 }
 // 탭 줄의 빈 곳이 차지하는 폭(윈도우 기본 버튼 자리)을 알려 준다
 ipcMain.handle('finder:info', e => { const W = winOf(e); return { version: app.getVersion(), downloads: W ? dlList(W) : [], update: { state: UPD.state, version: UPD.version, percent: UPD.percent }, platform: process.platform, incognito: !!(W && W.incognito), home: homeUrl(), dark: nativeTheme.shouldUseDarkColors }; });
+
+/* ---------------- Paticle PersonChat (0.7 Aurora 2) ----------------
+   메신저 · 웨어메일 · 통화 · 회의 · 프로젝트를 한 창에서. 화면은 paticle.com/personchat.html, PC 에서만 되는 일은 personchat.js 가 맡는다. */
+// 회의 받아쓰기: 엔진은 설치 파일 안(local-stt), 모델은 처음 쓸 때 Release "stt-model-1" 에서 받는다. 본체는 stt.js
+const STT = require('./stt.js')({ PARTITION });
+const PCHAT = require('./personchat.js')({ wins, PARTITION, setupSession, newTab, darkNow, createWindow, stt: STT });
+
+/* ---------------- fDevelop 검사 도구 (0.7 Aurora 2) ----------------
+   웹 페이지 옆 칸에 finder://inspect/ 를 띄워 반응형 · 접근성 · 디자인 · 성능 · 네트워크 · 콘솔 · 측정을 본다. 본체는 devkit.js */
+const DEVKIT = require('./devkit.js')({ intHandle, isWeb });
+/* ---------------- fDevelop 스타일 공유 (0.7 Aurora 2, 웹 아이디어스) ----------------
+   paticle.com/styles.html 이 그 페이지의 로그인으로 서버와 주고받고, Finder 는 값만 꺼내 주고 받아 넣는다.
+   꺼낼 때와 넣을 때마다 사용자에게 묻고, 넣는 값은 fdevClean 으로 다시 검사한다. 사진(이 컴퓨터 파일)은 오가지 않는다. */
+const FST_PAGE = /^\/styles(\.html)?$/;
+const fstOrigin = () => (!app.isPackaged && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.PATICLE_STYLES_ORIGIN || '') ? process.env.PATICLE_STYLES_ORIGIN : 'https://paticle.com');
+const fstFrom = e => { try { const f = e.senderFrame; if (!f || f !== e.sender.mainFrame) return false; const u = new URL(f.url); return u.origin === fstOrigin() && FST_PAGE.test(u.pathname); } catch (x) { return false; } };
+const fstWin = e => { const T = tabByWc(e.sender); return T && T.W && !T.W.win.isDestroyed() ? T.W.win : undefined; };
+let fstBusy = false;
+intHandle('fdev-share-url', () => fstOrigin() + '/styles.html');
+ipcMain.handle('fst:list', e => (fstFrom(e) ? DB.fdev.packs.map(p => ({ id: p.id, name: p.name, ts: p.ts, active: p.id === DB.fdev.active })) : null));
+ipcMain.handle('fst:get', async (e, id) => {
+  if (!fstFrom(e) || fstBusy) return null;
+  const p = DB.fdev.packs.find(x => x.id === String(id || '')); if (!p) return null;
+  fstBusy = true;
+  try {
+    const r = await dialog.showMessageBox(fstWin(e), { type: 'question', buttons: ['꺼내기', '취소'], defaultId: 0, cancelId: 1, title: '스타일 올리기', message: "'" + p.name + "' 스타일을 웹 아이디어스에 올릴 수 있게 꺼낼까요?", detail: '색, 배치, 위젯 같은 값만 나가요. 내 사진, 사이트 CSS, 숨긴 요소, Finder CSS 는 나가지 않아요.' });
+    return r.response === 0 ? fdevShareable(p) : null;
+  } finally { fstBusy = false; }
+});
+ipcMain.handle('fst:install', async (e, pack, meta) => {
+  if (!fstFrom(e)) return { ok: false, msg: 'denied' };
+  if (fstBusy) return { ok: false, msg: 'busy' };
+  let x = null; try { x = pack && typeof pack === 'object' ? JSON.parse(JSON.stringify(pack)) : null; } catch (err) {}
+  if (!x) return { ok: false, msg: 'bad' };
+  delete x.id;
+  const c = fdevClean(x); if (!c) return { ok: false, msg: 'bad' };
+  const s = fdevShareable(c), who = fdevStr((meta && meta.author) || s.author, 40);
+  if (who) s.author = who;
+  if (DB.fdev.packs.length >= FDEV_MAX) return { ok: false, msg: 'full' };
+  fstBusy = true;
+  try {
+    const r = await dialog.showMessageBox(fstWin(e), { type: 'question', buttons: ['넣고 바로 적용', '넣기만', '취소'], defaultId: 0, cancelId: 2, title: '스타일 받기', message: "'" + s.name + "' 스타일을 내 스타일에 넣을까요?", detail: (who ? '만든 사람: ' + who + '\n' : '') + '색과 배치 같은 값만 들어와요. 코드는 들어오지 않고, 언제든 fDevelop 에서 지울 수 있어요.' });
+    if (r.response === 2) return { ok: false, msg: 'cancel' };
+    const p = fdevSave(s); if (!p) return { ok: false, msg: 'full' };
+    if (r.response === 0) fdevActivate(p.id);
+    if (FDEV_WIN && !FDEV_WIN.isDestroyed()) FDEV_WIN.webContents.reload();
+    return { ok: true, id: p.id, applied: r.response === 0 };
+  } finally { fstBusy = false; }
+});
+/* ---------------- 0.7 기존 기능 강화 (boost.js): 고른 글 번역 · 탭 화면 녹화 · 단위 변환 · 보관함 검색과 태그 · 비밀번호 도구 · 다운로드 후 할 일 · 매크로 반복 ---------------- */
+const BOOST = require('./boost.js')({ intHandle, isWeb, send, wins, db: () => DB, trTranslate, trReady: () => trHasEngine() && trHasModel(), trToggle, newTab, runMacro, closeTab, dlDir, pwDec, siteKey, openLibrary: W => openInternal(W, 'library', 'search') });
+{ const at = COMMANDS.findIndex(c => c[0] === 'capture-view'); COMMANDS.splice(at < 0 ? COMMANDS.length : at, 0, ...BOOST.COMMANDS); }
+if (process.env.PATICLE_FINDER_TEST === '1') global.__BOOST = BOOST;   // 자동 시험에서만
+/* 0.7 Aurora 2: 미디어 허브 · 스마트 탭 정리 · 페이지 클립 · 화면 분할 경계 끌기 (본체는 tabkit.js) */
+const TABKIT = require('./tabkit.js')({ wins, db: () => DB, saveDB, intHandle, isWeb, send, sendTabs, activateTab, newTab, toDrawer, closeDuplicates, groupNew, splitRects, runMedia, MEDIA_JS, mediaAct, PCHAT, openInternal });
+function devkitOpen(W, t) {
+  if (!t || t.lazy || !isWeb(t.url)) { send(W, 'toast', '웹 페이지에서만 쓸 수 있어요.'); return; }
+  const url = 'finder://inspect/#' + t.id;
+  let it = null;
+  for (const id of W.order) { const x = W.tabs.get(id); if (!x.lazy && (x.url || '') === url) { it = x; break; } }
+  if (W.active !== t.id) activateTab(W, t.id);
+  if (!it) it = newTab(W, url, false, t.id);
+  if (!inSplit(W, it.id) || !inSplit(W, t.id)) splitWith(W, it.id);
+}
 
 /* ---------------- 시작 ---------------- */
 app.whenReady().then(() => {

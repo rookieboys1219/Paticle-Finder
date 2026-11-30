@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>보관함</title>
 <link rel="stylesheet" href="internal.css">
+<link rel="stylesheet" href="boost.css">
 </head>
 <body data-page="library">
   <aside class="side">
@@ -19,10 +20,12 @@
   </aside>
   <main id="main"><h1>보관함</h1>
     <nav class="libtabs" id="libtabs" role="tablist" aria-label="보관함">
-      <a href="#bookmarks" data-lib="bookmarks" role="tab">북마크</a><a href="#readlist" data-lib="readlist" role="tab">읽기 목록</a><a href="#highlights" data-lib="highlights" role="tab">형광펜 · 메모</a><a href="#history" data-lib="history" role="tab">방문 기록</a><a href="#downloads" data-lib="downloads" role="tab">다운로드</a>
+      <a href="#bookmarks" data-lib="bookmarks" role="tab">북마크</a><a href="#readlist" data-lib="readlist" role="tab">읽기 목록</a><a href="#highlights" data-lib="highlights" role="tab">형광펜 · 메모</a><a href="#clips" data-lib="clips" role="tab">클립</a><a href="#history" data-lib="history" role="tab">방문 기록</a><a href="#downloads" data-lib="downloads" role="tab">다운로드</a><a href="#devices" data-lib="devices" role="tab">다른 기기</a>
     </nav>
     <div id="view"></div></main>
   <div id="toast" role="status" hidden></div>
   <script src="internal.js"></script>
+  <script src="boost-ui.js"></script>
+  <script src="libclips.js"></script>
 </body>
 </html>
