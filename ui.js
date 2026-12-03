@@ -136,6 +136,14 @@ F.on('tabs', d => { S = d; document.body.classList.toggle('incognito', !!d.incog
 window.addEventListener('resize', drawTabs);
 
 /* ---------- 탭 줄 ---------- */
+$('tabs').addEventListener('pointerdown', e => {
+  const close = e.target.closest('[data-close]');
+  if (close && e.isPrimary && e.button === 0) {
+    e.preventDefault();
+    e.stopPropagation();
+    F.send('close-tab', Number(close.dataset.close));
+  }
+});
 $('tabs').addEventListener('mousedown', e => {
   const tab = e.target.closest('.tab'); if (!tab) return;
   if (e.button === 1) { e.preventDefault(); F.send('close-tab', +tab.dataset.id); return; }   // 가운데 클릭: 닫기
@@ -166,7 +174,7 @@ $('tabs').addEventListener('contextmenu', e => {
   e.preventDefault(); F.send('tab-menu', { id: +tab.dataset.id, x: e.clientX, y: e.clientY });
 });
 $('tabs').addEventListener('click', e => {
-  const c = e.target.closest('[data-close]'); if (c) { e.stopPropagation(); F.send('close-tab', +c.dataset.close); return; }
+  const c = e.target.closest('[data-close]'); if (c) { e.stopPropagation(); if (e.detail === 0) F.send('close-tab', +c.dataset.close); return; }
   const m = e.target.closest('[data-mute]'); if (m) { e.stopPropagation(); F.send('mute', +m.dataset.mute); }
 });
 $('tabs').addEventListener('dragstart', e => { const t = e.target.closest('.tab'); if (!t) return; dragId = +t.dataset.id; e.dataTransfer.effectAllowed = 'move'; });

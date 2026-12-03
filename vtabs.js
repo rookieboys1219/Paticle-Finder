@@ -49,13 +49,21 @@ F.on('group-rename', d => { if (d) rename(+d.gid, d.name); });
 $('vnew').addEventListener('click', () => F.send('new-tab'));
 $('vnar').addEventListener('click', () => F.send('vtabs', { act: 'narrow' }));
 $('voff').addEventListener('click', () => F.send('vtabs', { act: 'off' }));
+document.addEventListener('pointerdown', e => {
+  const close = e.target.closest('[data-close]');
+  if (close && e.isPrimary && e.button === 0) {
+    e.preventDefault();
+    e.stopPropagation();
+    F.send('close-tab', Number(close.dataset.close));
+  }
+});
 document.addEventListener('mousedown', e => {
   const t = e.target.closest('.vt'); if (!t || e.target.closest('button')) return;
   if (e.button === 1) { e.preventDefault(); F.send('close-tab', +t.dataset.id); }
   else if (e.button === 0) F.send('activate', +t.dataset.id);
 });
 document.addEventListener('click', e => {
-  const c = e.target.closest('[data-close]'); if (c) { F.send('close-tab', +c.dataset.close); return; }
+  const c = e.target.closest('[data-close]'); if (c) { if (e.detail === 0) F.send('close-tab', +c.dataset.close); return; }
   const m = e.target.closest('[data-mute]'); if (m) { F.send('mute', +m.dataset.mute); return; }
   const g = e.target.closest('.vg'); if (g && !e.target.closest('input')) F.send('group', { act: 'toggle', gid: +g.dataset.gid });
 });

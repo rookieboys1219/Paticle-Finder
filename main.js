@@ -40,7 +40,7 @@ if (process.platform === 'win32' && !process.windowsStore) { try { app.setAppUse
 const DATA_FILE = () => path.join(app.getPath('userData'), 'finder-data.json');
 const ACCENTS = ['paticle', 'blue', 'green', 'pink', 'orange'];
 const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, dlSort: false, dlNotify: true, adKr: true, adCookie: true, newtab: 'finder', sleep: 30, theme: 'system', accent: 'paticle', vtabs: false, vtNarrow: false, gestures: true, drawerDays: 0, darkSites: false, trAuto: false };
-let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {}, bmDel: [], drawer: [], readlist: [], rlDel: [], hl: {}, tour: '', fdev: { active: '', packs: [] }, fdevHist: {}, fdevLocal: { uiCss: '', siteCss: {}, hide: {}, off: false, offSites: [], look: {} }, ntTodo: [], spaces: [], focus: { until: 0, block: null, mins: 25 }, webPanels: [], apps: [], watch: [], macros: [], sessions: [], site: {}, nt: { bg: 'none', img: '', ts: 0, clock: true, weather: false, city: '', lat: 0, lon: 0, sites: true, pins: [] }, stats: { days: {}, who: {} }, setT: 0, sync: { on: false, last: 0, account: '', err: '' } }, saveT = 0;
+let DB = { bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {}, bmDel: [], drawer: [], readlist: [], rlDel: [], hl: {}, tour: '', fdev: { active: '', packs: [] }, fdevHist: {}, fdevLocal: { uiCss: '', siteCss: {}, hide: {}, off: false, offSites: [], look: {} }, ntTodo: [], spaces: [], focus: { until: 0, block: null, mins: 25 }, webPanels: [], apps: [], watch: [], macros: [], sessions: [], site: {}, nt: { bg: 'alpine', img: '', ts: 0, clock: true, weather: false, city: '', lat: 0, lon: 0, sites: true, pins: [] }, stats: { days: {}, who: {} }, setT: 0, sync: { on: false, last: 0, account: '', err: '' } }, saveT = 0;
 function loadDB() {
   try {
     const j = JSON.parse(fs.readFileSync(DATA_FILE(), 'utf8'));
@@ -2029,18 +2029,32 @@ function contextMenu(W, t, p) {
   if (Date.now() - (t.gestureAt || 0) < 700) return;   // 마우스 제스처를 그은 오른쪽 클릭이면 메뉴를 띄우지 않는다
   const wc = t.view.webContents;
   const items = [];
+  if (p.isEditable) items.push({ label: '실행 취소', enabled: p.editFlags.canUndo, click: () => wc.undo() }, { label: '잘라내기', enabled: p.editFlags.canCut, click: () => wc.cut() }, { label: '복사', enabled: p.editFlags.canCopy, click: () => wc.copy() }, { label: '붙여넣기', enabled: p.editFlags.canPaste, click: () => wc.paste() }, { label: '모두 선택', click: () => wc.selectAll() }, { type: 'separator' });
+  else if (p.selectionText) items.push({ label: '복사', click: () => wc.copy() }, { type: 'separator' });
   if (p.linkURL && /^https?:/i.test(p.linkURL)) {
     items.push({ label: '새 탭에서 링크 열기', click: () => newTab(W, p.linkURL, false, t.id) },
       { label: '링크 주소 복사', click: () => clipboard.writeText(p.linkURL) });
     if (!W.incognito) items.push({ label: '다른 스페이스에서 링크 열기', submenu: spaceItems(null, p.linkURL).filter(x => !x.label || !/스페이스 관리|새 스페이스/.test(x.label)).filter((x, i, a) => !(x.type === 'separator' && i === a.length - 1)) });
     items.push({ type: 'separator' });
   }
-  if (p.selectionText && p.selectionText.trim() && isWeb(t.url) && !W.incognito) items.push({ label: '형광펜 칠하기', submenu: Object.entries(HL_COLORS).map(([k, n]) => ({ label: n, click: () => hlAdd(W, t, k, '') })) }, { label: '형광펜 + 메모 남기기', click: () => { W.ui.webContents.focus(); send(W, 'hl-note', { quote: p.selectionText.slice(0, 200) }); } });
+  if (p.selectionText && p.selectionText.trim() && isWeb(t.url) && !W.incognito) items.push({
+    label: '글자 강조',
+    submenu: [
+      { label: '강조만 하기', submenu: Object.entries(HL_COLORS).map(([k, n]) => ({ label: n, click: () => hlAdd(W, t, k, '') })) },
+      { label: '강조하고 메모 남기기', click: () => { W.ui.webContents.focus(); send(W, 'hl-note', { quote: p.selectionText.slice(0, 200) }); } }
+    ]
+  });
   TABKIT.clipMenu(W, t, p, items);
   try { BOOST.ctxItems(W, t, p, items); } catch (e) {}
   if (p.selectionText && p.selectionText.trim()) items.push({ label: '선택한 글 읽어 주기', click: () => readAloud(W, t) }, { type: 'separator' });
   if (p.linkURL && /^https?:/i.test(p.linkURL) && !W.incognito) items.push({ label: '링크를 읽기 목록에 넣기', click: () => { if (!inReadlist(p.linkURL)) { DB.readlist.unshift({ url: p.linkURL, title: p.linkText || p.linkURL, ts: Date.now(), added: Date.now(), read: false }); saveDB(); syncSoon(); } send(W, 'toast', '읽기 목록에 넣었어요.'); } });
-  if (!p.isEditable && isWeb(t.url) && !W.incognito) items.push({ label: '이 페이지를 읽기 목록에 넣기 / 빼기', click: () => rlToggle(W, t) }, { label: '이 부분이 바뀌면 알려 주기', click: () => watchAdd(W, t, p.x, p.y) }, { label: '이 페이지가 바뀌면 알려 주기', click: () => watchAdd(W, t) }, { type: 'separator' });
+  if (!p.isEditable && isWeb(t.url) && !W.incognito) items.push({ label: '이 페이지를 읽기 목록에 넣기 / 빼기', click: () => rlToggle(W, t) }, {
+    label: '사이트 변경시 알려주기',
+    submenu: [
+      { label: '선택한 부분', click: () => watchAdd(W, t, p.x, p.y) },
+      { label: '페이지 전체', click: () => watchAdd(W, t) }
+    ]
+  }, { type: 'separator' });
   if (p.mediaType === 'video' || p.mediaType === 'audio') {
     items.push({ label: '재생 / 멈춤', click: () => mediaAct(W, t.id, 'toggle') });
     if (p.mediaType === 'video') items.push({ label: '화면 속 화면 (작은 창으로)', click: () => mediaAct(W, t.id, 'pip') });
@@ -2051,10 +2065,9 @@ function contextMenu(W, t, p) {
       { label: '이미지 저장', click: () => wc.downloadURL(p.srcURL) },
       { label: '이미지 주소 복사', click: () => clipboard.writeText(p.srcURL) }, { type: 'separator' });
   }
-  if (p.isEditable) items.push({ label: '실행 취소', enabled: p.editFlags.canUndo, click: () => wc.undo() }, { label: '잘라내기', enabled: p.editFlags.canCut, click: () => wc.cut() }, { label: '복사', enabled: p.editFlags.canCopy, click: () => wc.copy() }, { label: '붙여넣기', enabled: p.editFlags.canPaste, click: () => wc.paste() }, { label: '모두 선택', click: () => wc.selectAll() }, { type: 'separator' });
-  else if (p.selectionText) {
+  if (!p.isEditable && p.selectionText) {
     const q = p.selectionText.trim().slice(0, 200);
-    items.push({ label: '복사', click: () => wc.copy() }, { label: `${(ENGINES[DB.settings.search] || ENGINES.paticle).name}에서 "${q.length > 20 ? q.slice(0, 20) + '…' : q}" 검색`, click: () => newTab(W, SEARCH(q), true, t.id) }, { type: 'separator' });
+    items.push({ label: `${(ENGINES[DB.settings.search] || ENGINES.paticle).name}에서 "${q.length > 20 ? q.slice(0, 20) + '…' : q}" 검색`, click: () => newTab(W, SEARCH(q), true, t.id) }, { type: 'separator' });
   }
   if (isWeb(t.url) || t.readerOn) items.push({ label: t.readerOn ? '읽기 모드 끄기' : '읽기 모드로 보기', click: () => toggleReader(W, t) }, { type: 'separator' });
   if (DB.settings.darkSites && isWeb(t.url)) items.push({ label: noDark(t.url) ? '이 사이트도 어둡게 하기' : '이 사이트는 어둡게 하지 않기', click: () => darkSiteToggle(t) }, { type: 'separator' });
@@ -4103,16 +4116,16 @@ ipcMain.on('finder:menu', (e, pos) => {
     { label: '방문 기록', enabled: !W.incognito, submenu: (DB.history.length ? DB.history.slice(0, 20).map(h => ({ label: short(h.title || h.url), click: () => newTab(W, h.url, true) })) : [{ label: '방문 기록이 없어요', enabled: false }])
         .concat([{ type: 'separator' }, { label: '방문 기록 전체 보기', accelerator: 'CmdOrCtrl+H', click: () => openInternal(W, 'library', 'history') }, { label: '인터넷 사용 기록 삭제', click: () => clearData(W) }]) },
     { label: '다운로드', accelerator: 'CmdOrCtrl+J', click: () => send(W, 'dl-open') },
-    { label: '보관함 (북마크 · 읽기 목록 · 형광펜 · 기록 · 다운로드)', accelerator: 'CmdOrCtrl+Shift+O', click: () => openInternal(W, 'library', 'bookmarks') },
+    { label: '보관함', accelerator: 'CmdOrCtrl+Shift+O', click: () => openInternal(W, 'library', 'bookmarks') },
     { type: 'separator' },
     { label: `확대/축소 (${z}%)`, submenu: [{ label: '확대', accelerator: 'CmdOrCtrl+=', click: () => zoom(0.1) }, { label: '축소', accelerator: 'CmdOrCtrl+-', click: () => zoom(-0.1) }, { label: '원래 크기', accelerator: 'CmdOrCtrl+0', click: () => zoom(0) }] },
     { label: '페이지에서 찾기', accelerator: 'CmdOrCtrl+F', click: () => { send(W, 'find-open'); W.ui.webContents.focus(); } },
     { label: '인쇄', accelerator: 'CmdOrCtrl+P', click: () => wc && wc.print() },
     { label: '다른 이름으로 페이지 저장', accelerator: 'CmdOrCtrl+S', click: () => t && savePage(W, t) },
     { type: 'separator' },
-    { label: 'Paticle PersonChat (메신저 · 메일 · 통화)', accelerator: 'CmdOrCtrl+Shift+M', enabled: !W.incognito, click: () => PCHAT.open() },
+    { label: 'Paticle PersonChat', accelerator: 'CmdOrCtrl+Shift+M', enabled: !W.incognito, click: () => PCHAT.open() },
     { label: '화면 분할', submenu: splitMenu(W) },
-    { label: '사이드바 (Paticle · 웹 패널)', accelerator: 'CmdOrCtrl+Shift+B', enabled: !W.incognito, click: () => (W.side && W.side.open ? closeSide(W) : openSide(W, 'home')) },
+    { label: '사이드바', accelerator: 'CmdOrCtrl+Shift+B', enabled: !W.incognito, click: () => (W.side && W.side.open ? closeSide(W) : openSide(W, 'home')) },
     { label: '세로 탭', type: 'checkbox', checked: !!DB.settings.vtabs, click: () => { DB.settings.vtabs = !DB.settings.vtabs; DB.setT = Date.now(); saveDB(); vtApplyAll(); } },
     { label: '스페이스', enabled: !W.incognito, submenu: spaceItems(W, null) },
     { type: 'separator' },

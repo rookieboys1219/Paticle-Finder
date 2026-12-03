@@ -24,6 +24,8 @@ const IC = {
 };
 if (!API && V) V.innerHTML = '<div class="empty">이 화면은 Paticle Finder 안에서만 열 수 있어요.</div>';
 
+document.getElementById('nav-fdevelop')?.addEventListener('click', () => call('fdev-open'));
+
 /* ---------------- 설정 ---------------- */
 async function settingsPage() {
   const st = await call('state');
@@ -218,8 +220,8 @@ async function newtabPage() {
   $('#ntq').placeholder = d.engine + ' 검색 또는 주소 입력';
   // 사이트 아이콘은 Finder 가 저장해 둔 그림(data:)만 쓴다. 없으면 첫 글자
   const ico = (h, icon) => /^data:image\//.test(icon || '') ? `<span class="lt fav"><img src="${esc(icon)}" alt=""></span>` : `<span class="lt">${esc((h || '?').charAt(0).toUpperCase())}</span>`;
-  const tile = (u, title, h, rm, icon, attr) => `<a class="tile" href="${esc(u)}" title="${esc(title)}">${ico(h, icon)}<b>${esc(title)}</b>${rm ? `<button class="tx" ${attr || 'data-hide'}="${esc(attr ? u : h)}" title="${attr ? '빼기' : '숨기기'}">${IC.x}</button>` : ''}</a>`;
-  $('#pins').innerHTML = N.pins.map(p => tile(p.url, p.title, host(p.url), true, p.icon, 'data-unpin')).join('') + `<button type="button" class="tile addt" id="pinadd" title="바로가기 추가"><span class="lt add">${IC.plus}</span><b>추가</b></button>`;
+  const tile = (u, title, h, rm, icon, attr) => `<a class="tile" href="${esc(u)}" aria-label="${esc(title)}" title="${esc(title)}">${ico(h, icon)}<b>${esc(title)}</b>${rm ? `<button class="tx" ${attr || 'data-hide'}="${esc(attr ? u : h)}" title="${attr ? '빼기' : '숨기기'}">${IC.x}</button>` : ''}</a>`;
+  $('#pins').innerHTML = N.pins.map(p => tile(p.url, p.title, host(p.url), true, p.icon, 'data-unpin')).join('') + `<button type="button" class="tile addt" id="pinadd" aria-label="바로가기 추가" title="바로가기 추가"><span class="lt add">${IC.plus}</span><b>추가</b></button>`;
   $('#tiles').innerHTML = N.sites ? d.tiles.map(t => tile(t.url, t.title.length > 24 ? t.host : t.title, t.host, true, t.icon)).join('') : '';
   $('#tiles-h').hidden = !N.sites || !d.tiles.length;
   $('#bms').innerHTML = d.bookmarks.map(b => tile(b.url, b.title || host(b.url), host(b.url), false, b.icon)).join('');
@@ -389,7 +391,7 @@ async function toolsPage() {
     ${w.err ? `<div class="row werr"><span class="tx"><small>${esc(w.err)}</small></span></div>` : ''}
     ${w.prev ? `<div class="row wdiff"><span class="tx"><small class="old">${esc(w.prev.slice(0, 160))}</small><small class="new">${esc(w.last.slice(0, 160))}</small></span>${w.diff ? `<span class="badge ${/내려감/.test(w.diff) ? 'ok' : 'warn'}">${esc(w.diff)}</span>` : ''}</div>` : `<div class="row"><span class="tx"><small>지금 내용: ${esc(w.last.slice(0, 160))}</small></span></div>`}
     <div class="row acts"><button class="btn" data-wopen="${esc(w.url)}" data-wid="${esc(w.id)}">열기</button><button class="btn" data-wnow="${esc(w.id)}">지금 확인</button><button class="btn" data-wpause="${esc(w.id)}" data-v="${w.paused ? 0 : 1}">${w.paused ? '다시 감시' : '잠시 멈춤'}</button>${w.unread ? `<button class="btn" data-wread="${esc(w.id)}">확인했어요</button>` : ''}<span class="sp"></span><button class="btn danger" data-wdel="${esc(w.id)}">삭제</button></div></div>`).join('')
-    : `<div class="card"><div class="empty">${TIC.eye}<p>웹 페이지에서 <b>오른쪽 클릭 → "이 부분이 바뀌면 알려 주기"</b>를 누르면 그 부분(가격, 재고, 새 글, 공지 등)을 정해진 간격마다 확인하고, 바뀌면 Windows 알림으로 알려 줘요. Finder 가 켜져 있을 때 확인해요.</p></div></div>`}
+    : `<div class="card"><div class="empty">${TIC.eye}<p>웹 페이지에서 <b>오른쪽 클릭 → 사이트 변경시 알려주기 → 선택한 부분</b>를 누르면 그 부분(가격, 재고, 새 글, 공지 등)을 정해진 간격마다 확인하고, 바뀌면 Windows 알림으로 알려 줘요. Finder 가 켜져 있을 때 확인해요.</p></div></div>`}
 
   <h2>${TIC.rec} 동작 기록 · 재생 <span class="cnt">${M.length}</span></h2>
   ${M.length ? M.map(m => `<div class="card"><div class="row"><span class="tx"><input class="in nm" data-mname="${esc(m.id)}" value="${esc(m.name)}" maxlength="60" aria-label="이름"><small>${esc(host(m.start))} · 동작 ${m.n}개 · 마지막 실행 ${esc(ago(m.lastRun))}${m.lastRun ? (m.lastOk ? ' · 성공' : ' · 실패') : ''}</small></span>
@@ -816,7 +818,7 @@ function fdHomeApply0(H, d, N, RL) {
   fdStickers(H);
   if (!useW) { box.innerHTML = ''; return; }
   const ico = (h, icon) => /^data:image\//.test(icon || '') ? `<span class="lt fav"><img src="${esc(icon)}" alt=""></span>` : `<span class="lt">${esc((h || '?').charAt(0).toUpperCase())}</span>`;
-  const tile = (u, t, h, icon, attr) => `<a class="tile" href="${esc(u)}" title="${esc(t)}">${ico(h, icon)}<b>${esc(t)}</b>${attr ? `<button class="tx" ${attr}="${esc(u)}" title="빼기">${IC.x}</button>` : ''}</a>`;
+  const tile = (u, t, h, icon, attr) => `<a class="tile" href="${esc(u)}" aria-label="${esc(title)}" title="${esc(t)}">${ico(h, icon)}<b>${esc(t)}</b>${attr ? `<button class="tx" ${attr}="${esc(u)}" title="빼기">${IC.x}</button>` : ''}</a>`;
   const rl = (RL || []).filter(x => !x.read);
   const W = {
     logo: w => `<div class="fdlogo"><img src="finder-icon.png" alt=""><b>${esc(w.text || 'Paticle Finder')}</b></div>`,

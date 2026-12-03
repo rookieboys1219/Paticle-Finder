@@ -23,8 +23,9 @@ button{ font:inherit; color:inherit; }
 .brand img{ width:30px; height:30px; }
 .brand b{ font-size:15px; background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
 .side nav{ display:flex; flex-direction:column; gap:2px; }
-.side nav a{ display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; color:var(--ink); text-decoration:none; font-weight:500; }
-.side nav a:hover{ background:var(--hover); }
+.side nav :is(a,button){ display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; color:var(--ink); text-decoration:none; font-weight:500; }
+.side nav :is(a,button):hover{ background:var(--hover); }
+.side nav button{border:0;background:transparent;font:inherit;text-align:left;cursor:pointer}
 .side nav a.on{ background:var(--blue-bg); color:var(--blue); font-weight:700; }
 
 main{ flex:1; min-width:0; padding:30px clamp(18px,5vw,56px) 80px; max-width:900px; }
@@ -474,3 +475,23 @@ body.bg-cove #ntbg,.bgsw.bg-cove{background:linear-gradient(#0a173629,#10162a55)
 body.bg-flight #ntbg,.bgsw.bg-flight{background:linear-gradient(#0a173629,#10162a55),url("theme-flight.jpg") center/cover no-repeat}
 body.bg-blue #ntbg,.bgsw.bg-blue{background:linear-gradient(#0a173629,#10162a55),url("theme-blue.jpg") center/cover no-repeat}
 body.bg-hill #ntbg,.bgsw.bg-hill{background:linear-gradient(#0a173629,#10162a55),url("theme-hill.jpg") center/cover no-repeat}
+/* Let the landscape show through each shortcut. */
+.nt :is(.ntm,#fdh) :is(.tile,.ntpa){background:transparent;border:0;box-shadow:none;backdrop-filter:none}
+.nt :is(.ntm,#fdh) .tiles{display:flex;flex-wrap:wrap;gap:10px}
+.nt :is(.ntm,#fdh) .tile,.nt :is(.ntm,#fdh) .ntpa{width:54px;height:54px;padding:0;align-items:center;justify-content:center}
+.nt :is(.ntm,#fdh) .tile b{display:none}
+.nt :is(.ntm,#fdh) .tile .lt{background:transparent;box-shadow:none}
+.nt :is(.ntm,#fdh) .tile .lt img,.nt :is(.ntm,#fdh) .pi{width:36px;height:36px;filter:drop-shadow(0 1px 3px #12162960)}
+.nt.hasbg :is(.ntm,#fdh) .tile :is(.lt,.tx){color:white;text-shadow:0 1px 3px #151929}
+.nt :is(.ntm,#fdh) .tile:focus-within .tx{display:grid}
+.nt :is(.ntm,#fdh) .tile .tx{right:-5px;top:-4px}
+.nt :is(.ntm,#fdh) :is(.tile,.ntpa):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+/* Shared navigation and surfaces on Finder's internal pages. */
+body:has(>.side) .side{background:linear-gradient(155deg,var(--card),var(--bg));border-color:var(--line)}
+.side nav{gap:4px}
+.side nav :is(a,button){border-radius:15px;min-height:42px}
+body:has(>.side) main .card{border-radius:20px;box-shadow:0 2px 10px #23243408}
+body:has(>.side) main .search{border-radius:18px}
+body:has(>.side) main .btn{border-radius:12px}
+body:has(>.side) main .row{padding-block:13px}

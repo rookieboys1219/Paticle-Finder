@@ -479,3 +479,8 @@ body.fd-close-never .tab .x{ display:none; }
 .fd-mo-fade .tab,.fd-mo-lift .tab{transition:background-color var(--fdms,180ms) ease,color var(--fdms,180ms) ease,box-shadow var(--fdms,180ms) ease,transform var(--fdms,180ms) ease}
 .fd-mo-lift .tab.on{transform:translateY(-1px);box-shadow:0 2px 8px rgba(0,0,0,.14)}
 @media (prefers-reduced-motion:reduce){.fd-mo-fade .tab,.fd-mo-lift .tab{transition:none}.fd-mo-lift .tab.on{transform:none}}
+
+/* Finder's compact floating tabs leave a sliver of the toolbar visible. */
+body:not(.fdev) .tab{height:30px;margin:0 2px 4px;border-radius:11px}
+body:not(.fdev) .tab.on{background:color-mix(in srgb,var(--tab-on) 90%,#9270ed);box-shadow:inset 3px 0 #9669e7}
+.tab .x{width:25px;height:25px;-webkit-app-region:no-drag}
