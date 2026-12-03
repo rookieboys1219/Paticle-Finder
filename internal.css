@@ -480,9 +480,15 @@ body.bg-hill #ntbg,.bgsw.bg-hill{background:linear-gradient(#0a173629,#10162a55)
 .nt :is(.ntm,#fdh) .tiles{display:flex;flex-wrap:wrap;gap:10px}
 .nt :is(.ntm,#fdh) .tile,.nt :is(.ntm,#fdh) .ntpa{width:54px;height:54px;padding:0;align-items:center;justify-content:center}
 .nt :is(.ntm,#fdh) .tile b{display:none}
-.nt :is(.ntm,#fdh) .tile .lt{background:transparent;box-shadow:none}
-.nt :is(.ntm,#fdh) .tile .lt img,.nt :is(.ntm,#fdh) .pi{width:36px;height:36px;filter:drop-shadow(0 1px 3px #12162960)}
-.nt.hasbg :is(.ntm,#fdh) .tile :is(.lt,.tx){color:white;text-shadow:0 1px 3px #151929}
+.nt :is(.ntm,#fdh) .tile .lt{
+  width:46px;height:46px;border-radius:12px;display:grid;place-items:center;
+  background:#fffffff0;color:#30374b;box-shadow:0 2px 6px #12162936;
+}
+.nt :is(.ntm,#fdh) .tile:hover .lt{background:#fff}
+.nt :is(.ntm,#fdh) .tile .lt img{width:34px;height:34px;object-fit:contain}
+.nt :is(.ntm,#fdh) .tile .lt.add{background:#ffffffd6;color:#4b5366}
+.nt :is(.ntm,#fdh) .pi{width:36px;height:36px;filter:drop-shadow(0 1px 3px #12162960)}
+.nt.hasbg :is(.ntm,#fdh) .tile .tx{color:white;text-shadow:0 1px 3px #151929}
 .nt :is(.ntm,#fdh) .tile:focus-within .tx{display:grid}
 .nt :is(.ntm,#fdh) .tile .tx{right:-5px;top:-4px}
 .nt :is(.ntm,#fdh) :is(.tile,.ntpa):focus-visible{outline:2px solid currentColor;outline-offset:2px}

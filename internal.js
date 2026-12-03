@@ -818,7 +818,7 @@ function fdHomeApply0(H, d, N, RL) {
   fdStickers(H);
   if (!useW) { box.innerHTML = ''; return; }
   const ico = (h, icon) => /^data:image\//.test(icon || '') ? `<span class="lt fav"><img src="${esc(icon)}" alt=""></span>` : `<span class="lt">${esc((h || '?').charAt(0).toUpperCase())}</span>`;
-  const tile = (u, t, h, icon, attr) => `<a class="tile" href="${esc(u)}" aria-label="${esc(title)}" title="${esc(t)}">${ico(h, icon)}<b>${esc(t)}</b>${attr ? `<button class="tx" ${attr}="${esc(u)}" title="빼기">${IC.x}</button>` : ''}</a>`;
+  const tile = (u, t, h, icon, attr) => `<a class="tile" href="${esc(u)}" aria-label="${esc(t)}" title="${esc(t)}">${ico(h, icon)}<b>${esc(t)}</b>${attr ? `<button class="tx" ${attr}="${esc(u)}" title="빼기">${IC.x}</button>` : ''}</a>`;
   const rl = (RL || []).filter(x => !x.read);
   const W = {
     logo: w => `<div class="fdlogo"><img src="finder-icon.png" alt=""><b>${esc(w.text || 'Paticle Finder')}</b></div>`,
