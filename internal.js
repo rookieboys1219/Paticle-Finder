@@ -117,16 +117,20 @@ async function settingsPage() {
   <h2>Paticle 계정 동기화</h2>
   <div class="card" id="synccard"></div>
 
+  <h2>스마트 컨버전</h2>
+  <div class="card" id="convcard"></div>
+
   <h2>개인 정보</h2>
   <div class="card"><div class="row"><span class="tx"><b>인터넷 사용 기록 삭제</b><small>방문 기록 · 쿠키 · 로그인 · 캐시를 모두 지워요.</small></span><button class="btn danger" id="clear">삭제</button></div></div>
 
   <h2>정보</h2>
-  <div class="card"><div class="row"><span class="tx"><b>Paticle Finder ${esc(st.version)}</b><small>${st.startMs ? `이번에 켜는 데 ${(st.startMs / 1000).toFixed(1)}초 걸렸어요 · ` : ''}${st.update.packaged ? '새 버전이 나오면 자동으로 받아요.' : '개발용 실행(npm start)에서는 업데이트를 확인하지 않아요.'}</small></span><button class="btn" id="upd">업데이트 확인</button></div></div>`;
+  <div class="card"><div class="row"><span class="tx"><b>Paticle Finder ${esc(st.version)}</b><small>${st.startMs ? `이번에 켜는 데 ${(st.startMs / 1000).toFixed(1)}초 걸렸어요 · ` : ''}${st.update.store ? '업데이트는 Microsoft Store 에서 받아요.' : st.update.packaged ? '새 버전이 나오면 자동으로 받아요.' : '개발용 실행(npm start)에서는 업데이트를 확인하지 않아요.'}</small></span>${st.update.store ? '' : '<button class="btn" id="upd">업데이트 확인</button>'}</div>
+    <div class="row"><span class="tx"><b>문제 보고</b><small id="errinfo">Finder 가 겪은 오류를 이 PC 에만 적어 둬요. 문의할 때 복사해서 붙여 넣어 주세요.</small></span><button class="btn" id="errcopy">기록 복사</button><button class="btn" id="errclear">지우기</button></div></div>`;
   { const b = document.getElementById('fdevopen'); if (b) b.addEventListener('click', () => call('fdev-open')); }
 
   const set = (k, v) => call('set', k, v).then(() => toast('저장했어요.'));
   V.querySelectorAll('input[name=newtab]').forEach(r => r.addEventListener('change', () => set('newtab', r.value)));
-  drawPasswords(); drawPerms(); drawSync(); drawPrivacy(); drawB3(); drawTrSet();
+  drawPasswords(); drawPerms(); drawSync(); drawConv(); drawPrivacy(); drawB3(); drawTrSet();
   V.querySelectorAll('input[name=startup]').forEach(r => r.addEventListener('change', () => set('startup', r.value)));
   V.querySelectorAll('input[name=theme]').forEach(r => r.addEventListener('change', () => set('theme', r.value)));
   V.querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', () => { V.querySelectorAll('[data-acc]').forEach(x => x.classList.toggle('on', x === b)); set('accent', b.dataset.acc); }));
@@ -153,7 +157,12 @@ async function settingsPage() {
   $('#allow').addEventListener('click', e => { const b = e.target.closest('[data-allow]'); if (b) call('ad-allow-remove', b.dataset.allow).then(() => settingsPage()); });
   const d = $('#defb'); if (d) d.addEventListener('click', () => call('default-browser').then(() => toast("윈도우 설정에서 'Paticle Finder' 를 골라 주세요.")));
   $('#clear').addEventListener('click', () => call('clear-data'));
-  $('#upd').addEventListener('click', () => call('check-update'));
+  { const u = $('#upd'); if (u) u.addEventListener('click', () => call('check-update')); }
+  { const info = $('#errinfo'), base = info.textContent;
+    const show = r => { info.textContent = r.count ? base + ' 지금 ' + r.count + '건 있어요.' : base + ' 지금은 기록이 없어요.'; };
+    call('errlog').then(show).catch(() => {});
+    $('#errcopy').addEventListener('click', () => call('errlog', 'copy').then(r => { show(r); toast(r.count ? '오류 기록을 복사했어요.' : '기록은 없지만 Finder 정보를 복사했어요.'); }));
+    $('#errclear').addEventListener('click', () => call('errlog', 'clear').then(r => { show(r); toast('오류 기록을 지웠어요.'); })); }
 }
 
 async function drawPasswords() {
@@ -187,6 +196,25 @@ async function drawPrivacy() {
     <div class="row"><span class="tx"><small>방문한 사이트 주소는 기록하지 않고, 막힌 추적 서버가 어느 회사 것인지만 세요. 시크릿 창은 세지 않아요. 이 PC에만 저장돼요.</small></span><button class="btn" id="privreset">기록 지우기</button></div>`;
   c.querySelectorAll('.pd i').forEach(i => { i.style.height = Math.max(2, +i.dataset.h) + '%'; });   // CSP 때문에 style 속성 대신 CSSOM 으로
   $('#privreset').addEventListener('click', async () => { await call('privacy-reset'); toast('보고서 기록을 지웠어요.'); drawPrivacy(); });
+}
+async function drawConv() {
+  const c = $('#convcard'); if (!c) return;
+  let st; try { st = await call('conv-state'); } catch (e) { return; }
+  const sw = (id, on) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><i></i></label>`;
+  const net = st.net === 'on' ? '내 폰에 보여요. 폰에서 paticle.com/convert.html 의 내 기기를 열어 보세요.' : st.net === 'login' ? 'Paticle에 로그인되어 있지 않아요. Finder에서 paticle.com에 로그인해 주세요.' : st.net === 'err' ? '연결하지 못했어요. 인터넷 연결을 확인해 주세요. 잠시 뒤 다시 시도해요.' : st.on ? '준비하는 중이에요.' : '';
+  c.innerHTML = `<div class="row"><span class="tx"><b>다른 기기용 파일 열기 · 내 기기</b><small>HWP, PSD, HEIC 같은 파일을 바꿔 열고, 내 폰 화면을 이 PC에서 보거나 파일을 주고받아요.</small></span><button class="btn" id="convopen">열기</button></div>
+    <div class="row"><span class="tx"><b>이 PC를 내 폰에서 쓰기</b><small>같은 Paticle 계정으로 로그인한 폰에서 이 PC 화면과 소리를 볼 수 있어요. 연결할 때마다 이 PC에서 허락을 물어요.${net ? '<br>' + esc(net) : ''}</small></span>${sw('convon', st.on)}</div>
+    <div class="row"><span class="tx"><b>폰에서 조작도 허용</b><small>켜면 허락한 연결에서 폰으로 이 PC의 마우스와 키보드를 쓸 수 있어요. 관리자 권한으로 실행한 프로그램과 잠금 화면은 조작할 수 없어요.${st.win ? '' : '<br>이 기능은 Windows에서만 돼요.'}</small></span>${sw('convctrl', st.ctrl)}</div>
+    <div class="row"><span class="tx"><b>이 PC의 이름</b><small>내 폰의 기기 목록에 이 이름으로 보여요.</small></span><input class="in" id="convname" value="${esc(st.name)}" maxlength="40" class="in short"><button class="btn" id="convnamesave">저장</button></div>
+    ${st.active ? `<div class="row"><span class="tx"><b>${esc(st.active.who)}에서 ${st.active.ctrl ? '보고 조작하는' : '보는'} 중</b></span><button class="btn danger" id="convend">끊기</button></div>` : ''}
+    <div class="row"><span class="tx"><b>항상 허용한 기기</b><small>${st.trusted.length ? '이 기기들은 연결할 때 묻지 않아요.' : '아직 없어요.'}</small></span></div>
+    ${st.trusted.map(t => `<div class="row"><span class="tx"><b>${esc(t.name || '이름 없는 기기')}</b><small>${t.at ? new Date(t.at).toLocaleDateString('ko-KR') + '에 허용' : ''}</small></span><button class="btn sm" data-untrust="${esc(t.id)}">빼기</button></div>`).join('')}`;
+  $('#convopen').addEventListener('click', () => call('conv-open'));
+  $('#convon').addEventListener('change', async e => { await call('conv-set', 'on', e.target.checked); toast(e.target.checked ? '켰어요. 잠시 뒤 내 폰의 기기 목록에 나타나요.' : '껐어요. 내 폰에서 이 PC가 보이지 않아요.'); setTimeout(drawConv, 300); setTimeout(drawConv, 6000); });
+  $('#convctrl').addEventListener('change', async e => { await call('conv-set', 'ctrl', e.target.checked); toast(e.target.checked ? '조작을 허용했어요.' : '이제 보기만 할 수 있어요.'); });
+  $('#convnamesave').addEventListener('click', async () => { const s2 = await call('conv-set', 'name', $('#convname').value); $('#convname').value = s2.name; toast('이름을 바꿨어요.'); });
+  const en = $('#convend'); if (en) en.addEventListener('click', async () => { await call('conv-set', 'end'); setTimeout(drawConv, 300); });
+  c.querySelectorAll('[data-untrust]').forEach(b => b.addEventListener('click', async () => { await call('conv-set', 'untrust', b.dataset.untrust); drawConv(); }));
 }
 async function drawSync() {
   const c = $('#synccard'); if (!c) return;

@@ -4,7 +4,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 if (location.protocol === 'finder:') {
-  const CH = ['sync-what', 'sync-device', 'remote-tabs', 'fdev-share-url', 'bst-tags-set', 'bst-lib-search', 'bst-open', 'bst-pw-gen', 'bst-pw-breach', 'bst-macros', 'bst-macro', 'bst-state', 'bst-set', 'clips', 'clip-del', 'clip-open', 'clip-copy', 'clip-send', 'fdev-focus', 'nt-todo', 'nt-todo-set', 'fdev-local-count', 'fdev-local-preview', 'fdev-local-pick', 'fdev-local-export', 'fdev-local-import', 'fdev-local', 'fdev-local-set', 'fdev-hist', 'fdev-space', 'fdev-check', 'fdev-home', 'fdev-bg-pick', 'fdev-open', 'fdev-state', 'fdev-save', 'fdev-activate', 'fdev-del', 'fdev-preview', 'fdev-export', 'fdev-import', 'lib-readlist', 'lib-hl', 'lib-hl-del', 'lib-dl', 'lib-dl-act', 'tr-state', 'tr-model-get', 'tr-model-del', 'tr-never-del', 'tr-auto', 'tg-role', 'tg-join', 'tg-leave', 'tg-signal', 'tg-input', 'tg-files', 'tg-peer-down', 'b3-state', 'space-add', 'space-set', 'space-del', 'space-open', 'focus-set', 'focus-start', 'focus-stop', 'dark-set', 'dark-site', 'wp-del', 'wp-add', 'app-open', 'app-remove', 'app-rename', 'cap-get', 'cap-save', 'cap-copy', 'state', 'set', 'pick-dl-dir', 'ad-on', 'ad-allow-remove', 'ad-refresh', 'clear-data', 'default-browser', 'check-update',
+  const CH = ['conv-state', 'conv-set', 'conv-open', 'errlog', 'sync-what', 'sync-device', 'remote-tabs', 'fdev-share-url', 'bst-tags-set', 'bst-lib-search', 'bst-open', 'bst-pw-gen', 'bst-pw-breach', 'bst-macros', 'bst-macro', 'bst-state', 'bst-set', 'clips', 'clip-del', 'clip-open', 'clip-copy', 'clip-send', 'fdev-focus', 'nt-todo', 'nt-todo-set', 'fdev-local-count', 'fdev-local-preview', 'fdev-local-pick', 'fdev-local-export', 'fdev-local-import', 'fdev-local', 'fdev-local-set', 'fdev-hist', 'fdev-space', 'fdev-check', 'fdev-home', 'fdev-bg-pick', 'fdev-open', 'fdev-state', 'fdev-save', 'fdev-activate', 'fdev-del', 'fdev-preview', 'fdev-export', 'fdev-import', 'lib-readlist', 'lib-hl', 'lib-hl-del', 'lib-dl', 'lib-dl-act', 'tr-state', 'tr-model-get', 'tr-model-del', 'tr-never-del', 'tr-auto', 'tg-role', 'tg-join', 'tg-leave', 'tg-signal', 'tg-input', 'tg-files', 'tg-peer-down', 'b3-state', 'space-add', 'space-set', 'space-del', 'space-open', 'focus-set', 'focus-start', 'focus-stop', 'dark-set', 'dark-site', 'wp-del', 'wp-add', 'app-open', 'app-remove', 'app-rename', 'cap-get', 'cap-save', 'cap-copy', 'state', 'set', 'pick-dl-dir', 'ad-on', 'ad-allow-remove', 'ad-refresh', 'clear-data', 'default-browser', 'check-update',
     'history', 'history-delete', 'history-clear', 'bookmarks', 'bookmark-save', 'bookmark-delete', 'bookmark-move', 'open',
     'newtab', 'nt-hide', 'go', 'perms', 'perm-set', 'perm-reset', 'passwords', 'pw-reveal', 'pw-delete', 'pw-never-remove', 'sync-state', 'sync-set', 'sync-now', 'theme', 'drawer', 'drawer-open', 'drawer-remove', 'drawer-clear', 'privacy', 'privacy-reset', 'nt-state', 'nt-set', 'nt-pick-bg', 'nt-pin-add', 'nt-pin-remove', 'nt-city', 'nt-weather', 'tasks', 'task-act', 'tools', 'watch-set', 'watch-del', 'watch-now', 'macro-run', 'macro-set', 'macro-del', 'session-open', 'session-del', 'session-save', 'readlist', 'rl-open', 'rl-mark', 'rl-remove',
     'dk-target', 'dk-device', 'dk-a11y', 'dk-flash', 'dk-design', 'dk-perf', 'dk-net', 'dk-measure', 'dk-grid'];
@@ -19,6 +19,25 @@ if (location.protocol === 'finder:') {
     onFdevFocus: fn => { if (typeof fn === 'function' && location.host === 'fdevelop') ipcRenderer.on('fi-ev:fdev-focus', () => fn()); },
     onTodo: fn => { if (typeof fn === 'function' && location.host === 'newtab') ipcRenderer.on('fi-ev:todo', () => fn()); },
     onTheme: fn => { if (typeof fn === 'function') ipcRenderer.on('fi-ev:theme', (_e, d) => fn(d)); },
+  });
+}
+
+/* ---------------- 스마트 컨버전 호스트 (Finder 가 숨겨 띄운 paticle.com/convert.html?host=pc 에서만) ----------------
+ * 메인 프로세스가 '이 화면이 바로 그 숨은 화면인지' 대답해 줘야 열린다. 일반 탭에서 같은 주소를 열어도 아무것도 나오지 않는다. */
+if (location.origin === 'https://paticle.com' && location.pathname === '/convert.html' && /[?&]host=pc\b/.test(location.search) && window === window.top && ipcRenderer.sendSync('cv:am-host') === true) {
+  const st = () => ipcRenderer.sendSync('cv:state') || {};
+  contextBridge.exposeInMainWorld('finderConv', {
+    deviceId: () => st().id || '',
+    deviceName: () => st().name || '내 PC',
+    enabled: () => !!st().on,
+    ctrlAllowed: () => !!st().ctrl,
+    approve: req => ipcRenderer.invoke('cv:approve', req),
+    sources: () => ipcRenderer.invoke('cv:sources'),
+    pick: id => ipcRenderer.invoke('cv:pick', String(id || '')),
+    saveFile: (name, bytes) => ipcRenderer.invoke('cv:save', String(name || ''), bytes),
+    input: m => ipcRenderer.send('cv:input', m),
+    status: s => ipcRenderer.send('cv:status', { on: !!(s && s.on) }),
+    net: s => ipcRenderer.send('cv:net', String(s || '')),
   });
 }
 
