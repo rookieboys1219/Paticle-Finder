@@ -1563,7 +1563,7 @@ function makeView(t) {
   wc.on('page-favicon-updated', (_e, favs) => { t.favicon = (favs || []).find(f => /^https?:|^data:image\//.test(f)) || ''; push();
     if (!t.W.incognito && /^https?:/.test(t.favicon)) saveIcon(iconHost(wc.getURL()), t.favicon).then(ok => { if (ok) iconsChanged(); }); });
   wc.on('did-start-loading', () => { t.loading = true; t.crashed = false; push(); });
-  wc.on('did-stop-loading', () => { t.loading = false; push();
+  wc.on('did-stop-loading', () => { t.loading = false; setTimeout(() => { if (t.W && t.W.active === t.id && !t.loading) snapThumb(t); }, 1500); push();
     if (!t.W.incognito && isWeb(t.url)) { const h = iconHost(t.url); if (h && !DB.icons[h]) setTimeout(() => { if (DB.icons[h]) return; if (/^https?:/.test(t.favicon || '')) saveIcon(h, t.favicon).then(ok => { if (ok) iconsChanged(); else fetchMissingIcon(new URL(t.url).origin); }); else fetchMissingIcon(new URL(t.url).origin); }, 1500); } if (DB.settings.darkSites && !t.darkKey) darkApply(t); if (isWeb(t.url) && hlLive(t.url).length) hlPush(t); setTimeout(() => { if (!t.loading) trOnLoaded(t); }, 600); });
   wc.on('media-started-playing', () => { t.media = true; t.playing = true; push(); });
   wc.on('media-paused', () => { t.playing = false; push(); });
@@ -1938,6 +1938,7 @@ function groupMenu(W, gid, pos) {
     { label: '그룹 이름 바꾸기', click: () => { W.ui.webContents.focus(); send(W, 'group-rename', { gid, name: g.name }); } },
     { label: '색', submenu: GCOLORS.map(c => ({ label: c.n, type: 'radio', checked: g.color === c.k, click: () => { g.color = c.k; sendTabs(W); } })) },
     { label: g.collapsed ? '그룹 펼치기' : '그룹 접기', click: () => groupToggle(W, gid) },
+    ...(W.incognito ? [] : [PLUS.sendTabsMenu(W, ids, '이 그룹을 다른 기기로 보내기')]),
     { type: 'separator' },
     { label: '그룹에 새 탭', click: () => { const nt = newTab(W, newTabUrl(), true, ids[ids.length - 1], { group: gid }); if (nt) { nt.group = gid; sendTabs(W); } } },
     { label: '그룹을 새 창으로 옮기기', enabled: !W.incognito && ids.length < W.order.length, click: () => {
@@ -2025,15 +2026,59 @@ function splitMenu(W) {
     ...(n > 1 ? [{ label: '칸 자리 돌리기', click: () => splitSwap(W) }, { label: '화면 분할 끝내기', click: () => endSplit(W) }] : []),
   ];
 }
+/* 여러 탭 고르기: '탭 여러 개 고르기'를 고르면 시작한다. 그 뒤로는 탭을 왼쪽 클릭하거나 (아직 안 고른 탭을) 오른쪽 클릭해서 더하고,
+   고른 탭을 오른쪽 클릭하면 한꺼번에 닫기 · 그룹 · 탭 서랍 메뉴가 열린다. Ctrl+클릭으로도 시작할 수 있고, Esc 로 끝낸다. */
+function selClear(W) { W.sel = new Set(); W.selMode = false; sendTabs(W); }
+function selToggle(W, id) {
+  if (!W.tabs.has(id)) return;
+  if (!W.sel) W.sel = new Set();
+  if (W.sel.has(id)) W.sel.delete(id); else W.sel.add(id);
+  W.selMode = W.sel.size > 0; sendTabs(W);
+}
+function selStart(W, id) {
+  W.sel = new Set(W.tabs.has(id) ? [id] : []); W.selMode = W.sel.size > 0;
+  send(W, 'toast', '탭을 눌러서 더 고르고, 고른 탭을 오른쪽 클릭하면 한꺼번에 처리할 수 있어요. (끝내기: Esc)');
+  sendTabs(W);
+}
+function selMenu(W, pos) {
+  const ids = [...(W.sel || [])].filter(x => W.tabs.has(x)); if (!ids.length) return;
+  const n = ids.length, webs = ids.filter(x => isWeb(W.tabs.get(x).lazy || W.tabs.get(x).url));
+  const grouped = ids.filter(x => W.tabs.get(x).group);
+  const free = ids.filter(x => !W.tabs.get(x).pinned);
+  const after = fn => () => { fn(); selClear(W); };
+  Menu.buildFromTemplate([
+    { label: `고른 탭 ${n}개`, enabled: false },
+    { type: 'separator' },
+    { label: '새 그룹으로 묶기', enabled: free.length > 0, click: after(() => groupNew(W, free)) },
+    ...(W.groups.size ? [{ label: '그룹에 추가', enabled: free.length > 0, submenu: [...W.groups.values()].map(g => ({ label: (g.name || '이름 없는 그룹') + ' · ' + ((GCOLORS.find(c => c.k === g.color) || {}).n || ''), click: after(() => free.forEach(x => groupAdd(W, x, g.id))) })) }] : []),
+    { label: '그룹에서 빼기', enabled: grouped.length > 0, click: after(() => grouped.forEach(x => groupRemove(W, x))) },
+    { label: '탭 서랍에 넣기', enabled: !W.incognito && webs.length > 0, click: after(() => toDrawer(W, webs)) },
+    { type: 'separator' },
+    { label: `고른 탭 ${n}개 닫기`, click: () => { const act = ids.includes(W.active); closeMany(W, ids); if (act && W.tabs.size && !W.tabs.has(W.active)) { const f = W.order[0]; if (f) activateTab(W, f); } selClear(W); } },
+    { type: 'separator' },
+    { label: '모든 탭 고르기', click: () => { W.sel = new Set(W.order); W.selMode = true; sendTabs(W); } },
+    { label: '고르기 끝내기', accelerator: 'Esc', click: () => selClear(W) },
+  ]).popup({ window: W.win, x: Math.round(pos && pos.x || 0), y: Math.round(pos && pos.y || 40) });
+}
+ipcMain.on('finder:sel', (e, d) => {
+  const W = winOf(e); if (!W || !d) return;
+  const act = String(d.act || '');
+  if (act === 'toggle') selToggle(W, +d.id);
+  else if (act === 'clear') selClear(W);
+  else if (act === 'menu') selMenu(W, { x: d.x, y: (+d.y || 0) + vtOff(W, e) });
+});
 function tabMenu(W, id, pos) {
   const t = W.tabs.get(id); if (!t) return;
   const i = W.order.indexOf(id), wc = t.view.webContents;
   const right = W.order.slice(i + 1).filter(x => !W.tabs.get(x).pinned);
   const others = W.order.filter(x => x !== id && !W.tabs.get(x).pinned);
   Menu.buildFromTemplate([
+    { label: '탭 여러 개 고르기', click: () => selStart(W, id) },
+    { type: 'separator' },
     { label: '오른쪽에 새 탭', click: () => newTab(W, newTabUrl(), true, id) },
     { label: '새로고침', click: () => { if (t.lazy) activateTab(W, id); else wc.reload(); } },
     { label: '탭 복제', enabled: isWeb(t.lazy || t.url), click: () => duplicateTab(W, id) },
+    ...(W.incognito ? [] : [PLUS.sendTabsMenu(W, W.order.slice(), '이 창의 탭 모두 다른 기기로')]),
     ...(t.pinned ? [] : [
       { label: '새 그룹에 추가', click: () => groupNew(W, [id]) },
       ...(W.groups.size && [...W.groups.keys()].some(g => g !== t.group) ? [{ label: '그룹에 추가', submenu: [...W.groups.values()].filter(g => g.id !== t.group).map(g => ({ label: (g.name || '이름 없는 그룹') + ' · ' + ((GCOLORS.find(c => c.k === g.color) || {}).n || ''), click: () => groupAdd(W, id, g.id) })) }] : []),
@@ -2083,7 +2128,8 @@ function tabState(t) {
 function W_of(t) { if (t && t.W && t.W.tabs.get(t.id) === t) return t.W; for (const W of wins.values()) if (W.tabs.get(t.id) === t) return W; return null; }
 function sendTabs(W) {
   if (!W || !W.win || W.win.isDestroyed()) return;   // 창을 닫는 중에 늦게 온 탭 이벤트는 무시
-  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow, space: (() => { const x = spaceOf(W.space); return x ? { name: x.name, color: x.color, focus: !!x.focus } : null; })(), spaceId: W.space || '', spaceCanAdd: DB.spaces.length < SPACE_MAX, spacePresets: DB.spaces.length ? [] : SPACE_PRESETS, spaces: W.incognito ? [] : [{ id: '', name: '기본', color: 'gray' }].concat(DB.spaces).map(x => ({ id: x.id, name: x.name, color: x.color, focus: !!x.focus, sep: !!x.sep, n: spaceTabCount(W, x.id) })), focus: focusOn() ? DB.focus.until : 0, dark: !!DB.settings.darkSites, trAuto: !!DB.settings.trAuto, tg: TG.host ? { code: TG.host.code, n: [...TG.host.peers.values()].filter(p => p.ok).length, mine: TG.host.t.W === W, tab: TG.host.t.id, ctrl: [...TG.host.peers.values()].some(p => p.ok && p.mode === 'ctrl') } : null });
+  if (W.sel) { for (const x of [...W.sel]) if (!W.tabs.has(x)) W.sel.delete(x); if (!W.sel.size) W.selMode = false; }
+  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, sel: [...(W.sel || [])], selMode: !!W.selMode, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow, space: (() => { const x = spaceOf(W.space); return x ? { name: x.name, color: x.color, focus: !!x.focus } : null; })(), spaceId: W.space || '', spaceCanAdd: DB.spaces.length < SPACE_MAX, spacePresets: DB.spaces.length ? [] : SPACE_PRESETS, spaces: W.incognito ? [] : [{ id: '', name: '기본', color: 'gray' }].concat(DB.spaces).map(x => ({ id: x.id, name: x.name, color: x.color, focus: !!x.focus, sep: !!x.sep, n: spaceTabCount(W, x.id) })), focus: focusOn() ? DB.focus.until : 0, dark: !!DB.settings.darkSites, trAuto: !!DB.settings.trAuto, tg: TG.host ? { code: TG.host.code, n: [...TG.host.peers.values()].filter(p => p.ok).length, mine: TG.host.t.W === W, tab: TG.host.t.id, ctrl: [...TG.host.peers.values()].some(p => p.ok && p.mode === 'ctrl') } : null });
   if (!W.incognito) saveSession();
   const t = W.tabs.get(W.active);
   if (t) { const x = spaceOf(W.space); W.win.setTitle((t.title || 'Paticle Finder') + (W.incognito ? ' (시크릿)' : x ? ' (' + x.name + ')' : '') + ' - Paticle Finder'); }
@@ -2133,8 +2179,11 @@ function contextMenu(W, t, p) {
   });
   TABKIT.clipMenu(W, t, p, items);
   try { BOOST.ctxItems(W, t, p, items); } catch (e) {}
+  if (p.selectionText && p.selectionText.trim() && !W.incognito) items.push(PLUS.sendTextMenu(W, p.selectionText));
   if (p.selectionText && p.selectionText.trim()) items.push({ label: '선택한 글 읽어 주기', click: () => readAloud(W, t) }, { type: 'separator' });
   if (p.linkURL && /^https?:/i.test(p.linkURL) && !W.incognito) items.push({ label: '링크를 읽기 목록에 넣기', click: () => { if (!inReadlist(p.linkURL)) { DB.readlist.unshift({ url: p.linkURL, title: p.linkText || p.linkURL, ts: Date.now(), added: Date.now(), read: false }); saveDB(); syncSoon(); } send(W, 'toast', '읽기 목록에 넣었어요.'); } });
+  if (p.linkURL && /^https?:/i.test(p.linkURL) && !W.incognito) items.push({ ...PLUS.sendMenu(W, p.linkURL, p.linkText || p.linkURL), label: '링크를 다른 기기로 보내기' });
+  if (!p.isEditable && isWeb(t.url) && !W.incognito) items.push(PLUS.sendMenu(W, t.url, t.title), { label: '이 페이지 AI 요약 (리노드)', click: () => PLUS.summarize(W, t) });
   if (!p.isEditable && isWeb(t.url) && !W.incognito) items.push({ label: '이 페이지를 읽기 목록에 넣기 / 빼기', click: () => rlToggle(W, t) }, {
     label: '사이트 변경시 알려주기',
     submenu: [
@@ -2305,9 +2354,21 @@ ipcMain.on('finder:copy-url', e => { const W = winOf(e), t = W && W.tabs.get(W.a
 
 /* ---------------- 탭 미리보기 ----------------
    보던 탭에서 다른 탭으로 넘어갈 때 그 화면을 작게 찍어 둔다 (메모리에만, 저장하지 않음). 탭에 마우스를 올리면 보여 준다. */
+/* 0.8: 찍은 미리보기는 파일로도 남겨서, 다시 켠 뒤 아직 안 연 탭(쉬는 탭)도 미리보기가 보이게 한다 (시크릿 창 제외, 200장까지) */
+const THUMB_DIR = () => path.join(app.getPath('userData'), 'thumbs');
+const thumbFile = u => path.join(THUMB_DIR(), require('crypto').createHash('sha1').update(String(u)).digest('hex').slice(0, 20) + '.jpg');
+function thumbSave(t) {
+  const u = t.lazy || t.url; if (!t.thumb || !isWeb(u) || (t.W && t.W.incognito)) return;
+  fs.promises.mkdir(THUMB_DIR(), { recursive: true }).then(() => fs.promises.writeFile(thumbFile(u), t.thumb)).then(() => {
+    if (++thumbSave.n % 20) return;
+    fs.promises.readdir(THUMB_DIR()).then(L => { if (L.length <= 250) return; const st = L.map(f => { try { return [f, fs.statSync(path.join(THUMB_DIR(), f)).mtimeMs]; } catch (e) { return [f, 0]; } }).sort((a, b) => a[1] - b[1]); for (const [f] of st.slice(0, L.length - 200)) fs.promises.unlink(path.join(THUMB_DIR(), f)).catch(() => {}); }).catch(() => {});
+  }).catch(() => {});
+}
+thumbSave.n = 0;
+function thumbLoad(t) { if (t.thumb) return; try { const f = thumbFile(t.lazy || t.url); if (fs.existsSync(f)) t.thumb = fs.readFileSync(f); } catch (e) {} }
 function snapThumb(t) {
   if (!t || t.lazy || t.loading || !t.view) return;
-  try { t.view.webContents.capturePage().then(img => { if (!img || img.isEmpty()) return; const s = img.getSize(); t.thumb = img.resize({ width: 320, height: Math.max(1, Math.round(320 * s.height / Math.max(1, s.width))), quality: 'good' }).toJPEG(72); t.thumbAt = Date.now(); }).catch(() => {}); } catch (e) {}
+  try { t.view.webContents.capturePage().then(img => { if (!img || img.isEmpty()) return; const s = img.getSize(); t.thumb = img.resize({ width: 320, height: Math.max(1, Math.round(320 * s.height / Math.max(1, s.width))), quality: 'good' }).toJPEG(72); t.thumbAt = Date.now(); thumbSave(t); }).catch(() => {}); } catch (e) {}
 }
 function memOf(wc) {
   try { const pid = wc.getOSProcessId(); const m = app.getAppMetrics().find(x => x.pid === pid); return m && m.memory ? Math.round((m.memory.privateBytes || m.memory.workingSetSize || 0) / 1024) : 0; } catch (e) { return 0; }
@@ -2315,6 +2376,7 @@ function memOf(wc) {
 ipcMain.handle('finder:preview', (e, id) => {
   const W = winOf(e); const t = W && W.tabs.get(+id); if (!t) return null;
   const u = t.lazy || t.url;
+  if (!t.thumb && !W.incognito) thumbLoad(t);
   return { id: t.id, title: t.title || u, url: u, sleeping: !!(t.sleeping && t.lazy), mem: t.lazy ? 0 : memOf(t.view.webContents),
     img: t.id === W.active || !t.thumb ? '' : 'data:image/jpeg;base64,' + t.thumb.toString('base64') };
 });
@@ -2679,7 +2741,7 @@ intHandle('session-del', (T, id) => { DB.sessions = DB.sessions.filter(x => x.id
    Finder 는 Paticle 로그인 정보를 갖지 않는다. 로그인된 paticle.com 화면(탭, 또는 잠깐 여는 보이지 않는 화면)에
    정해진 작업만 부탁하고 결과를 받는다. 그 화면이 자기 로그인으로 서버(RLS)에 요청한다. */
 const PJ = { seq: 0, wait: new Map(), ready: new Set(), view: null, idleT: 0 };
-const PJ_TYPES = new Set(['whoami', 'spaces', 'space-share', 'bang-note', 'notifs', 'tg-create', 'tg-lookup', 'tg-open', 'tg-send', 'tg-close']);
+const PJ_TYPES = new Set(['ai-ask', 'error-report', 'ping-send', 'ping-listen', 'whoami', 'spaces', 'space-share', 'bang-note', 'notifs', 'tg-create', 'tg-lookup', 'tg-open', 'tg-send', 'tg-close']);
 ipcMain.on('fs:ready', e => { if (fromPaticle(e)) { if (/[?&]finder-together=1/.test(e.sender.getURL()) && TG.bview && e.sender === TG.bview.webContents) tgBridgeReady(e.sender); PJ.ready.add(e.sender); e.sender.once('destroyed', () => PJ.ready.delete(e.sender)); e.sender.once('did-start-navigation', () => PJ.ready.delete(e.sender)); flushJobs(); } });
 ipcMain.on('fs:job-done', (e, id, r) => { if (!fromPaticle(e)) return; const w = PJ.wait.get(+id); if (!w) return; PJ.wait.delete(+id); clearTimeout(w.to); w.res(r && typeof r === 'object' ? JSON.parse(JSON.stringify(r)) : { ok: false }); idleBridge(); });
 function bridgeWc(allowHidden) {
@@ -2694,7 +2756,7 @@ function bridgeWc(allowHidden) {
   }
   return null;
 }
-function idleBridge() { clearTimeout(PJ.idleT); PJ.idleT = setTimeout(() => { if (PJ.view && !PJ.wait.size) { try { PJ.view.webContents.close(); } catch (e) {} PJ.view = null; } }, 60000); }
+function idleBridge() { clearTimeout(PJ.idleT); PJ.idleT = setTimeout(() => { if (PJ.view && !PJ.wait.size && !PJ.keep) { try { PJ.view.webContents.close(); } catch (e) {} PJ.view = null; } }, 60000); }
 function flushJobs() { for (const [id, j] of PJ.wait) if (!j.sent) { if (j.wc && j.wc.isDestroyed()) { PJ.wait.delete(id); clearTimeout(j.to); j.res({ ok: false, msg: 'Paticle 연결이 끊겼어요.' }); continue; } const w = j.wc || bridgeWc(false); if (!w) { if (j.wc) continue; return; } j.sent = true; try { w.send('fs:job', id, j.type, j.payload); } catch (e) {} } }
 function paticleJob(type, payload, opts = {}) {
   if (!PJ_TYPES.has(type)) return Promise.resolve({ ok: false, msg: 'unknown' });
@@ -3081,7 +3143,7 @@ tgIpc('tg-signal', (wc, m) => {
 tgIpc('tg-input', (wc, pid, ev) => { const H = TG.host; if (H && H.engine && H.engine.webContents === wc) tgInput(H, String(pid), ev); return true; });
 tgIpc('tg-files', (wc, pid, fid, list) => { const H = TG.host; if (!(H && H.engine && H.engine.webContents === wc)) return false; return tgFiles(H, String(pid), fid, list); });
 tgIpc('tg-peer-down', (wc, pid) => { const H = TG.host; if (H && H.engine && H.engine.webContents === wc) tgDrop(H, String(pid), false); return true; });
-ipcMain.on('fs:tg-event', (e, id, m) => { if (TG.bw && e.sender === TG.bw && fromPaticle(e)) tgOnSignal(String(id), m); });
+ipcMain.on('fs:tg-event', (e, id, m) => { if (String(id) === 'finder-ping') { if (fromPaticle(e)) { try { PLUS.onPing(m); } catch (x) {} } return; } if (TG.bw && e.sender === TG.bw && fromPaticle(e)) tgOnSignal(String(id), m); });
 ipcMain.on('finder:tg-menu', (e, pos) => { const W = winOf(e); if (W) tgMenu(W, pos); });
 
 let NOTIF = { at: 0, data: null };
@@ -3099,7 +3161,7 @@ function rlToggle(W, t) {
   const u = t.lazy || t.url; if (!isWeb(u)) return;
   const i = DB.readlist.findIndex(x => x.url === u);
   if (i >= 0) { DB.readlist.splice(i, 1); DB.rlDel = DB.rlDel.filter(x => x.url !== u).concat({ url: u, ts: Date.now() }).slice(-500); send(W, 'toast', '읽기 목록에서 뺐어요.'); }
-  else { DB.readlist.unshift({ url: u, title: t.title || u, ts: Date.now(), added: Date.now(), read: false }); DB.rlDel = DB.rlDel.filter(x => x.url !== u); send(W, 'toast', '읽기 목록에 넣었어요. 새 탭 화면과 Ctrl+K 에서 볼 수 있어요.'); }
+  else { DB.readlist.unshift({ url: u, title: t.title || u, ts: Date.now(), added: Date.now(), read: false }); DB.rlDel = DB.rlDel.filter(x => x.url !== u); send(W, 'toast', '읽기 목록에 넣었어요. 인터넷이 없어도 읽을 수 있게 글을 저장해 둘게요.'); try { PLUS.onReadlistAdd(t); } catch (e) {} }
   DB.readlist = DB.readlist.slice(0, 1000); saveDB(); syncSoon(); for (const X of wins.values()) sendTabs(X);
 }
 function rlMark(url, read) { const x = DB.readlist.find(r => r.url === url); if (x) { x.read = !!read; x.ts = Date.now(); saveDB(); syncSoon(); } }
@@ -3746,6 +3808,10 @@ const COMMANDS = [
   ['group', '탭을 새 그룹에 넣기', '', (W, t) => t && groupNew(W, [t.id])],
   ['sleep', '다른 탭 모두 잠재우기 (메모리 아끼기)', '', W => { let n = 0; for (const x of W.tabs.values()) if (sleepTab(W, x)) n++; sendTabs(W); send(W, 'toast', n ? `탭 ${n}개를 잠재웠어요.` : '잠재울 탭이 없어요.'); }],
   ['readlist', '이 페이지를 읽기 목록에 넣기 / 빼기', '', (W, t) => rlToggle(W, t)],
+  ['send-device', '이 페이지를 다른 기기로 보내기', '', W => PLUS.sendPick(W)],
+  ['send-clip', '복사한 글을 다른 기기로 보내기', '', W => PLUS.sendPickText(W)],
+  ['send-tabs', '이 창의 탭 모두 다른 기기로 보내기', '', W => PLUS.sendPickTabs(W)],
+  ['ai-sum', '이 페이지 AI 요약 (리노드)', '', (W, t) => PLUS.summarize(W, t)],
   ['send', 'Chat Space · Bang 으로 보내기', '', W => send(W, 'share-open', { tab: 'space' })],
   ['notifs', '알림 센터 (메일 · 메신저)', '', W => send(W, 'notif-open')],
   ['personchat', 'Paticle PersonChat 열기 (메신저 · 메일 · 통화 · 회의)', 'Ctrl+Shift+M', () => PCHAT.open()],
@@ -4013,7 +4079,8 @@ function syncDevicesFrom(R, myId) {
     if (!/^[0-9a-f]{12}$/.test(id) || id === myId || !d || typeof d !== 'object') continue;
     const ts = +d.ts || 0; if (!ts || Date.now() - ts > SYNC_TABS_KEEP) continue;
     const wl = (Array.isArray(d.wins) ? d.wins : []).slice(0, 10).map(L => (Array.isArray(L) ? L : []).slice(0, 100).filter(x => x && typeof x.u === 'string' && isWeb(x.u) && x.u.length <= 2000).map(x => ({ u: x.u, t: String(x.t || '').slice(0, 200) }))).filter(L => L.length);
-    out.push({ id, name: String(d.name || '다른 기기').slice(0, 40), ts: Math.min(ts, Date.now()), wins: wl });
+    const c = d.cur && typeof d.cur === 'object' && typeof d.cur.u === 'string' && isWeb(d.cur.u) && d.cur.u.length <= 2000 ? { u: d.cur.u, t: String(d.cur.t || '').slice(0, 200), y: Math.max(0, Math.min(1, +d.cur.y || 0)), ts: Math.min(+d.cur.ts || 0, Date.now()) } : null;   // 0.8 이어 보기
+    out.push(c ? { id, name: String(d.name || '다른 기기').slice(0, 40), ts: Math.min(ts, Date.now()), wins: wl, cur: c } : { id, name: String(d.name || '다른 기기').slice(0, 40), ts: Math.min(ts, Date.now()), wins: wl });
   }
   return out.sort((a, b) => b.ts - a.ts).slice(0, 8);
 }
@@ -4028,9 +4095,10 @@ function syncPayload() {
   if (syncWhat('hl')) out.hl = hlForSync();
   if (syncWhat('fdev')) out.fdev = { packs: DB.fdev.packs.slice(0, FDEV_MAX).map(fdevForSync), del: S.fdevDel.slice(-200) };
   const tabs = {};
-  for (const d of syncDevicesFrom(R, S.device.id)) tabs[d.id] = { name: d.name, ts: d.ts, wins: d.wins };
+  for (const d of syncDevicesFrom(R, S.device.id)) tabs[d.id] = d.cur ? { name: d.name, ts: d.ts, wins: d.wins, cur: d.cur } : { name: d.name, ts: d.ts, wins: d.wins };
   if (syncWhat('tabs')) { const mine = syncMyTabs(); SYNC_TABS_H = JSON.stringify(mine); tabs[S.device.id] = { name: S.device.name, ts: Date.now(), wins: mine }; }
   out.tabs = tabs;   // 열린 탭을 끄면 이 기기 줄은 서버에서 빠진다
+  try { PLUS.payload(out, R); } catch (e) { errLog('plus payload', e); }
   return out;
 }
 /* fDevelop 스타일 팩 합치기: id 기준, 나중에 고친 쪽. 지운 팩은 지운 시각으로 비교한다.
@@ -4065,7 +4133,8 @@ function fdevSyncMerge(RF) {
   if (changed) { try { fdevApply(); } catch (e) {} }
 }
 function syncMerge(R) {
-  if (!R || typeof R !== 'object' || R.v !== 1) { SYNC_REMOTE = null; if (syncWhat('fdev')) fdevSyncMerge(null); return; }   // 서버에 아직 없거나 모르는 형식: 내 것을 그대로 올린다
+  try { PLUS.mergeStart(); } catch (e) {}
+  if (!R || typeof R !== 'object' || R.v !== 1) { SYNC_REMOTE = null; if (syncWhat('fdev')) fdevSyncMerge(null); try { PLUS.merge(null); } catch (e) { errLog('plus merge', e); } return; }   // 서버에 아직 없거나 모르는 형식: 내 것을 그대로 올린다
   SYNC_REMOTE = R;
   const okUrl = u => typeof u === 'string' && isWeb(u) && u.length <= 2000;
   if (syncWhat('bm')) {
@@ -4108,6 +4177,7 @@ function syncMerge(R) {
   if (syncWhat('fdev')) fdevSyncMerge(R.fdev);
   // 다른 기기의 열린 탭 (이어 보기)
   const S = syncFix(); S.devices = syncDevicesFrom(R, S.device.id);
+  try { PLUS.merge(R); } catch (e) { errLog('plus merge', e); }
 }
 // 열린 탭이 바뀌었으면 10분마다 한 번 맞춘다
 setInterval(() => { try { if (DB.sync.on && syncWhat('tabs') && JSON.stringify(syncMyTabs()) !== SYNC_TABS_H) syncNow(); } catch (e) {} }, 10 * 60000);
@@ -4122,11 +4192,12 @@ ipcMain.handle('fs:fdev-search', e => { if (!fromPaticle(e)) return null; const 
 const fromPaticle = e => { try { const f = e.senderFrame; return !!f && f === e.sender.mainFrame && new URL(f.url).origin === PATICLE; } catch (x) { return false; } };
 const SYNC = { view: null, timer: 0, soonT: 0, busy: false, killT: 0 };
 ipcMain.handle('fs:state', e => fromPaticle(e) && DB.sync.on ? { enabled: true, last: DB.sync.last || 0 } : { enabled: false });
-ipcMain.handle('fs:merge', (e, remote, info) => {
+ipcMain.handle('fs:merge', async (e, remote, info) => {
   if (!fromPaticle(e) || !DB.sync.on) return null;
   try { syncMerge(remote); } catch (x) { return null; }
   DB.sync.account = String(info && info.email || '').slice(0, 200);
   saveDB(); for (const X of wins.values()) sendTabs(X);
+  try { await PLUS.captureCur(); } catch (x) {}
   return syncPayload();
 });
 ipcMain.on('fs:report', (e, r) => {
@@ -4135,6 +4206,7 @@ ipcMain.on('fs:report', (e, r) => {
   if (r.ok) { DB.sync.last = Date.now(); DB.sync.err = ''; }
   else DB.sync.err = r.reason === 'login' ? 'login' : String(r.msg || '동기화하지 못했어요').slice(0, 200);
   saveDB();
+  try { PLUS.report(r); } catch (x) {}
   if (SYNC.view && e.sender === SYNC.view.webContents) closeSyncView();
 });
 function closeSyncView() { clearTimeout(SYNC.killT); if (SYNC.view) { try { SYNC.view.webContents.close(); } catch (x) {} SYNC.view = null; } }
@@ -4431,10 +4503,12 @@ ipcMain.handle('fst:install', async (e, pack, meta) => {
 /* ---------------- 0.7 기존 기능 강화 (boost.js): 고른 글 번역 · 탭 화면 녹화 · 단위 변환 · 보관함 검색과 태그 · 비밀번호 도구 · 다운로드 후 할 일 · 매크로 반복 ---------------- */
 const BOOST = require('./boost.js')({ intHandle, isWeb, send, wins, db: () => DB, trTranslate, trReady: () => trHasEngine() && trHasModel(), trToggle, newTab, runMacro, closeTab, dlDir, pwDec, siteKey, openLibrary: W => openInternal(W, 'library', 'search') });
 { const at = COMMANDS.findIndex(c => c[0] === 'capture-view'); COMMANDS.splice(at < 0 ? COMMANDS.length : at, 0, ...BOOST.COMMANDS); }
-if (process.env.PATICLE_FINDER_TEST === '1') global.__BOOST = BOOST;   // 자동 시험에서만
+if (process.env.PATICLE_FINDER_TEST === '1') global.__BOOST = BOOST;
+if (process.env.PATICLE_FINDER_TEST === '1') global.__PLUSTEST = () => ({ PLUS, openInternal, wins, DB, syncMerge, syncPayload, syncFix });   // 자동 시험에서만
 /* 0.7 Aurora 2: 미디어 허브 · 스마트 탭 정리 · 페이지 클립 · 화면 분할 경계 끌기 (본체는 tabkit.js) */
 const CONV = require('./conv.js')({ db: () => DB, saveDB, intHandle, wins, send, newTab, PARTITION, PATICLE, uniquePath, dlDir, markFromWeb, dlSave, dlBroadcast, errLog });
 const TABKIT = require('./tabkit.js')({ wins, db: () => DB, saveDB, intHandle, isWeb, send, sendTabs, activateTab, newTab, toDrawer, closeDuplicates, groupNew, splitRects, runMedia, MEDIA_JS, mediaAct, PCHAT, openInternal });
+const PLUS = require('./plus.js')({ intHandle, isWeb, send, wins, db: () => DB, saveDB, syncNow, syncSoon, syncFix, paticleJob, newTab, openInternal, readabilitySrc, readerPage, READER_PREFIX, errFile: ERR_FILE, partition: PARTITION, keepBridge: on => { PJ.keep = !!on; if (on && !PJ.view) bridgeWc(true); if (!on) idleBridge(); } });   // 0.8: 기기로 보내기 · 이어 보기 · 오프라인 · AI 요약 기록
 function devkitOpen(W, t) {
   if (!t || t.lazy || !isWeb(t.url)) { send(W, 'toast', '웹 페이지에서만 쓸 수 있어요.'); return; }
   const url = 'finder://inspect/#' + t.id;

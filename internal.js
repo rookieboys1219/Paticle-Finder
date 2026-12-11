@@ -125,7 +125,7 @@ async function settingsPage() {
 
   <h2>정보</h2>
   <div class="card"><div class="row"><span class="tx"><b>Paticle Finder ${esc(st.version)}</b><small>${st.startMs ? `이번에 켜는 데 ${(st.startMs / 1000).toFixed(1)}초 걸렸어요 · ` : ''}${st.update.store ? '업데이트는 Microsoft Store 에서 받아요.' : st.update.packaged ? '새 버전이 나오면 자동으로 받아요.' : '개발용 실행(npm start)에서는 업데이트를 확인하지 않아요.'}</small></span>${st.update.store ? '' : '<button class="btn" id="upd">업데이트 확인</button>'}</div>
-    <div class="row"><span class="tx"><b>문제 보고</b><small id="errinfo">Finder 가 겪은 오류를 이 PC 에만 적어 둬요. 문의할 때 복사해서 붙여 넣어 주세요.</small></span><button class="btn" id="errcopy">기록 복사</button><button class="btn" id="errclear">지우기</button></div></div>`;
+    <div class="row"><span class="tx"><b>문제 보고</b><small id="errinfo">Finder 가 겪은 오류를 이 PC 에만 적어 둬요. 문의할 때 복사해서 붙여 넣어 주세요.</small></span><button class="btn" id="errsend">보내기</button><button class="btn" id="errcopy">기록 복사</button><button class="btn" id="errclear">지우기</button></div></div>`;
   { const b = document.getElementById('fdevopen'); if (b) b.addEventListener('click', () => call('fdev-open')); }
 
   const set = (k, v) => call('set', k, v).then(() => toast('저장했어요.'));
@@ -162,7 +162,8 @@ async function settingsPage() {
     const show = r => { info.textContent = r.count ? base + ' 지금 ' + r.count + '건 있어요.' : base + ' 지금은 기록이 없어요.'; };
     call('errlog').then(show).catch(() => {});
     $('#errcopy').addEventListener('click', () => call('errlog', 'copy').then(r => { show(r); toast(r.count ? '오류 기록을 복사했어요.' : '기록은 없지만 Finder 정보를 복사했어요.'); }));
-    $('#errclear').addEventListener('click', () => call('errlog', 'clear').then(r => { show(r); toast('오류 기록을 지웠어요.'); })); }
+    $('#errclear').addEventListener('click', () => call('errlog', 'clear').then(r => { show(r); toast('오류 기록을 지웠어요.'); }));
+    $('#errsend').addEventListener('click', async e => { e.target.disabled = true; const r = await call('plus-err-send').catch(() => ({ ok: false })); e.target.disabled = false; toast(r.ok ? '오류 기록을 Paticle 에 보냈어요. 고맙습니다.' : (r.msg || '보내지 못했어요. Paticle 에 로그인했는지 확인해 주세요.')); }); }
 }
 
 async function drawPasswords() {
@@ -216,6 +217,15 @@ async function drawConv() {
   const en = $('#convend'); if (en) en.addEventListener('click', async () => { await call('conv-set', 'end'); setTimeout(drawConv, 300); });
   c.querySelectorAll('[data-untrust]').forEach(b => b.addEventListener('click', async () => { await call('conv-set', 'untrust', b.dataset.untrust); drawConv(); }));
 }
+async function liveRowHtml() {
+  const r = await call('plus-live').catch(() => null); if (!r) return '';
+  return `<div class="row"><span class="tx"><b>보낸 것 바로 받기</b><small>다른 기기에서 보낸 페이지 · 글 · 탭이 몇 초 안에 도착해요. 보이지 않는 Paticle 화면을 열어 두어서 메모리를 조금 더 써요.${r.live && r.ok ? ' 지금 연결돼 있어요.' : ''}</small></span><label class="sw"><input type="checkbox" id="plive" ${r.live ? 'checked' : ''}><i></i></label></div>`;
+}
+function syncLogHtml(L) {
+  if (!L || !L.length) return '';
+  const t = ts => new Date(ts).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return `<div class="row"><span class="tx"><b>최근 동기화 기록</b><small>실패하면 2분 뒤 한 번 더 해 봐요.</small></span></div><div class="row synclog">${L.slice(0, 6).map(x => `<span class="${x.ok ? 'ok' : 'bad'}">${esc(t(x.ts))} · ${x.ok ? '성공' : '실패'} · ${esc(x.msg)}</span>`).join('')}</div>`;
+}
 async function drawSync() {
   const c = $('#synccard'); if (!c) return;
   const st = await call('sync-state');
@@ -227,10 +237,13 @@ async function drawSync() {
     ${st.on ? `<div class="row"><span class="tx"><b>${st.account ? esc(st.account) : '계정 확인 전'}</b><small>${st.busy ? '동기화하는 중…' : err ? esc(err) : when ? '마지막 동기화: ' + esc(when) : '아직 동기화하지 않았어요.'}</small></span><button class="btn" id="syncnow">지금 동기화</button></div>
     <div class="row"><span class="tx"><b>맞출 것</b><small>끈 항목은 이 컴퓨터에서 올리지도 받지도 않아요. 서버에 있던 다른 기기의 내용은 그대로 남아요.</small></span></div>
     <div class="row syncwhat">${what}</div>
+    ${await liveRowHtml()}
+    ${syncLogHtml(await call('plus-sync-log').catch(() => []))}
     <div class="row"><span class="tx"><b>이 컴퓨터의 이름</b><small>다른 기기의 "이어 보기" 에 이 이름으로 보여요.</small></span><input class="in" id="devname" value="${esc(st.device || '')}" maxlength="40" aria-label="이 컴퓨터의 이름" spellcheck="false"><button class="btn" id="devsave">저장</button></div>` : ''}`;
   $('#syncon').addEventListener('change', async e => { await call('sync-set', e.target.checked); toast(e.target.checked ? '동기화를 켰어요. 잠시 뒤 맞춰져요.' : '동기화를 껐어요. 서버에 올린 내용은 그대로 남아 있어요.'); drawSync(); });
   const n = $('#syncnow'); if (n) n.addEventListener('click', async () => { await call('sync-now'); toast('동기화를 시작했어요.'); setTimeout(drawSync, 600); setTimeout(drawSync, 6000); });
   c.querySelectorAll('[data-syncwhat]').forEach(x => x.addEventListener('change', async () => { await call('sync-what', x.dataset.syncwhat, x.checked); toast(x.checked ? '맞출 항목에 넣었어요.' : '이제 이 항목은 맞추지 않아요.'); }));
+  const pl = $('#plive'); if (pl) pl.addEventListener('change', async () => { await call('plus-live', pl.checked); toast(pl.checked ? '보낸 것을 바로 받아요.' : '이제 Finder 를 열거나 창으로 돌아올 때 받아요.'); });
   const ds = $('#devsave'); if (ds) ds.addEventListener('click', async () => { const v = await call('sync-device', $('#devname').value); $('#devname').value = v; toast('이 컴퓨터의 이름을 바꿨어요.'); });
 }
 async function drawPerms() {
@@ -259,6 +272,7 @@ async function newtabPage() {
   const rl = RL.filter(x => !x.read).slice(0, 8);
   $('#rls').innerHTML = rl.map(x => `<li><a href="#" data-rlopen="${esc(x.url)}" title="${esc(x.url)}"><b>${esc(x.title)}</b><small>${esc(host(x.url))} · ${esc(new Date(x.added || x.ts).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' }))}</small></a><button class="tx" data-rlread="${esc(x.url)}" title="읽음으로 표시">${IC.check || '✓'}</button><button class="tx" data-rlrm="${esc(x.url)}" title="목록에서 빼기">${IC.x}</button></li>`).join('');
   $('#rl-h').hidden = !rl.length; $('#rl-h').textContent = `읽기 목록 · 안 읽은 글 ${RL.filter(x => !x.read).length}개`;
+  ntCont();
   ntLook(N);
   fdHomeApply(await call('fdev-home').catch(() => null), d, N, RL);
 }
@@ -304,6 +318,15 @@ function ntPanel() {
   };
   $('#cityf').onsubmit = async e => { e.preventDefault(); const r = await call('nt-city', $('#city').value); if (r && r.ok) { toast(r.city ? `날씨: ${r.city}` : '날씨를 껐어요.'); newtabPage(); } else toast((r && r.msg) || '도시를 찾지 못했어요.'); };
 }
+/* 0.8 이어 보기: 다른 기기에서 보던 페이지 */
+async function ntCont() {
+  const box = $('#cont'); if (!box) return;
+  const c = await call('plus-cont').catch(() => null);
+  if (!c) { box.hidden = true; return; }
+  const m = Math.round((Date.now() - c.ts) / 60000), ago = m < 1 ? '방금' : m < 60 ? m + '분 전' : Math.round(m / 60) + '시간 전';
+  box.innerHTML = `<button type="button" class="contgo" id="contgo"><span class="lt">${esc(host(c.u).charAt(0).toUpperCase() || '?')}</span><span class="tx"><small>${esc(c.name)}에서 ${esc(ago)} 보던 페이지${c.y > 0.05 ? ' · ' + Math.round(c.y * 100) + '% 읽음' : ''}</small><b>${esc(c.t || c.u)}</b></span><span class="go">이어 보기</span></button><button type="button" class="tx contx" id="contx" title="닫기">${IC.x}</button>`;
+  box.hidden = false;
+}
 function newtabWire() {
   $('#ntf').addEventListener('submit', e => { e.preventDefault(); const v = $('#ntq').value.trim(); if (v) call('go', v); });
   document.addEventListener('click', async e => {
@@ -316,6 +339,8 @@ function newtabWire() {
     const ro = e.target.closest('[data-rlopen]'); if (ro) { e.preventDefault(); await call('rl-open', ro.dataset.rlopen); return; }
     const rr = e.target.closest('[data-rlread]'); if (rr) { e.preventDefault(); await call('rl-mark', rr.dataset.rlread, true); newtabPage(); return; }
     const rm = e.target.closest('[data-rlrm]'); if (rm) { e.preventDefault(); await call('rl-remove', rm.dataset.rlrm); newtabPage(); return; }
+    if (e.target.closest('#contgo')) { await call('plus-cont-open'); ntCont(); return; }
+    if (e.target.closest('#contx')) { await call('plus-cont-hide'); ntCont(); return; }
     if (e.target.closest('#ntcust')) { const P = $('#ntpanel'); if (P.hidden) ntPanel(); else P.hidden = true; }
   });
   $('#pinx').addEventListener('click', () => { $('#pinf').hidden = true; });
@@ -607,7 +632,7 @@ function jumpHash() { const h = location.hash.slice(1); if (!/^[a-z0-9-]+$/.test
 addEventListener('hashchange', jumpHash);
 
 /* ---------------- 0.6 Aurora: 보관함 — 북마크 · 읽기 목록 · 형광펜 · 방문 기록 · 다운로드 ---------------- */
-var LIB_SECS = ['devices', 'clips', 'bookmarks', 'readlist', 'highlights', 'history', 'downloads'];
+var LIB_SECS = ['devices', 'clips', 'bookmarks', 'readlist', 'highlights', 'ai', 'history', 'downloads'];
 var LIB = 'bookmarks', LQ = '';
 var LIC = { done: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>', undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
   folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>', retry: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8"/><path d="M20 3v5h-5"/></svg>' };
@@ -628,18 +653,19 @@ function libraryShow(keep) {
   if (LIB === 'devices') return libDevices();
   if (LIB === 'bookmarks') return bookmarksPage(keep);
   if (LIB === 'history') return historyPage(keep);
-  if (!keep) V.innerHTML = `<div class="tools"><div class="search">${IC.search}<input id="lq" placeholder="${{ readlist: '읽기 목록', highlights: '형광펜 · 메모', downloads: '다운로드' }[LIB]} 검색" value="${esc(LQ)}"></div>${LIB === 'downloads' ? '<button class="btn" id="dlclean">지운 파일 정리</button>' : ''}</div><div id="list"></div>`;
-  return { readlist: libReadlist, highlights: libHl, downloads: libDl }[LIB]();
+  if (!keep) V.innerHTML = `<div class="tools"><div class="search">${IC.search}<input id="lq" placeholder="${{ readlist: '읽기 목록', highlights: '형광펜 · 메모', downloads: '다운로드', ai: 'AI 요약' }[LIB]} 검색" value="${esc(LQ)}"></div>${LIB === 'downloads' ? '<button class="btn" id="dlclean">지운 파일 정리</button>' : ''}${LIB === 'readlist' ? '<button class="btn" id="offall" title="인터넷이 없어도 읽을 수 있게 본문을 저장해요">읽을 글 모두 저장</button>' : ''}</div><div id="list"></div>`;
+  return { readlist: libReadlist, highlights: libHl, downloads: libDl, ai: libAi }[LIB]();
 }
 var lmatch = (...xs) => { const q = LQ.trim().toLowerCase(); return !q || xs.some(x => String(x || '').toLowerCase().includes(q)); };
 var emptyCard = m => `<div class="card"><div class="empty">${m}</div></div>`;
 async function libReadlist() {
   const all = (await call('lib-readlist')).filter(x => lmatch(x.title, x.url));
+  const off = new Set(await call('plus-off-list').catch(() => []));
   const un = all.filter(x => !x.read), rd = all.filter(x => x.read);
   if (!all.length) { $('#list').innerHTML = emptyCard(LQ ? '찾는 글이 없어요.' : '읽기 목록이 비어 있어요. 주소창의 페이지 단추에서 "읽기 목록에 넣기"를 누르세요.'); return; }
   const row = x => `<div class="item${x.read ? ' read' : ''}"><span class="lt">${esc(letter(x.url))}</span>
-    <span class="tx" data-rlopen="${esc(x.url)}"><b>${esc(x.title)}</b><small>${esc(host(x.url))}</small></span>
-    <span class="acts"><button class="ibtn" data-rlread="${esc(x.url)}" data-v="${x.read ? '0' : '1'}" title="${x.read ? '안 읽음으로' : '읽음으로'}">${x.read ? LIC.undo : LIC.done}</button><button class="ibtn danger" data-rlrm="${esc(x.url)}" title="빼기">${IC.trash}</button></span></div>`;
+    <span class="tx" data-rlopen="${esc(x.url)}"><b>${esc(x.title)}</b><small>${esc(host(x.url))}${off.has(x.url) ? ' · 저장됨' : ''}</small></span>
+    <span class="acts">${off.has(x.url) ? `<button class="btn sm" data-offopen="${esc(x.url)}" title="인터넷 없이 저장본으로 읽기">저장본</button>` : ''}<button class="ibtn" data-rlread="${esc(x.url)}" data-v="${x.read ? '0' : '1'}" title="${x.read ? '안 읽음으로' : '읽음으로'}">${x.read ? LIC.undo : LIC.done}</button><button class="ibtn danger" data-rlrm="${esc(x.url)}" title="빼기">${IC.trash}</button></span></div>`;
   $('#list').innerHTML = (un.length ? `<div class="day">읽을 글 ${un.length}개</div><div class="card">${un.map(row).join('')}</div>` : '')
     + (rd.length ? `<div class="day">읽은 글</div><div class="card">${rd.map(row).join('')}</div>` : '');
 }
@@ -666,14 +692,29 @@ async function libDl() {
   }
   $('#list').innerHTML = html + '</div>';
 }
+/* 0.8: 리노드 AI 요약 기록 (동기화하면 다른 기기와 맞춰요) */
+async function libAi() {
+  const all = (await call('plus-ai')).filter(a => lmatch(a.title, a.url, a.text));
+  if (!all.length) { $('#list').innerHTML = emptyCard(LQ ? '찾는 요약이 없어요.' : '요약한 페이지가 없어요. 웹 페이지에서 오른쪽 클릭 → "이 페이지 AI 요약 (리노드)" 를 눌러 보세요.'); return; }
+  $('#list').innerHTML = all.map((a, i) => `<div class="day">${esc(new Date(a.ts).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</div><div class="card"><div class="item"><span class="lt">${esc(letter(a.url))}</span><span class="tx" data-open2="${esc(a.url)}"><b>${esc(a.title)}</b><small>${esc(host(a.url))}</small></span>
+    <span class="acts"><button class="btn sm" data-aicopy="${esc(a.url)}">복사</button><button class="ibtn danger" data-aidel="${esc(a.url)}" title="지우기">${IC.trash}</button></span></div><div class="aitext${i ? '' : ' first'}">${esc(a.text)}</div></div>`).join('') + '<p class="ainote">리노드 AI 는 실수할 수 있어요. 중요한 내용은 원문을 확인하세요.</p>';
+}
 /* 0.7: 다른 기기의 탭 (계정 동기화로 받은 목록에서 이어 보기) */
 async function libDevices() {
   const r = await call('remote-tabs');
+  const inbox = r.on ? await call('plus-inbox').catch(() => []) : [];
+  const when = ts => new Date(ts).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const ibRow = x => x.k === 'text'
+    ? `<div class="item"><span class="lt">글</span><span class="tx" data-ibopen="${esc(x.id)}" title="눌러서 복사"><b>${esc(String(x.c || '').slice(0, 140))}</b><small>${esc(x.from)}에서 보낸 글 · ${esc(when(x.ts))} · 누르면 복사</small></span><span class="acts"><button class="btn sm" data-ibopen="${esc(x.id)}">복사</button><button class="ibtn danger" data-ibdel="${esc(x.id)}" title="목록에서 빼기">${IC.trash}</button></span></div>`
+    : x.k === 'tabs'
+    ? `<div class="item"><span class="lt">${(x.L || []).length}</span><span class="tx" data-ibopen="${esc(x.id)}"><b>탭 ${(x.L || []).length}개: ${esc((x.L || []).slice(0, 3).map(y => y.t || host(y.u)).join(', '))}</b><small>${esc(x.from)}에서 · ${esc(when(x.ts))}</small></span><span class="acts"><button class="btn sm" data-ibopen="${esc(x.id)}">모두 열기</button><button class="ibtn danger" data-ibdel="${esc(x.id)}" title="목록에서 빼기">${IC.trash}</button></span></div>`
+    : `<div class="item"><span class="lt">${esc(letter(x.u))}</span><span class="tx" data-ibopen="${esc(x.id)}"><b>${esc(x.t || x.u)}</b><small>${esc(x.from)}에서 · ${esc(when(x.ts))} · ${esc(host(x.u))}</small></span><span class="acts"><button class="ibtn danger" data-ibdel="${esc(x.id)}" title="목록에서 빼기">${IC.trash}</button></span></div>`;
+  const ib = inbox.length ? `<div class="day">받은 것 ${inbox.length}개</div><div class="card">${inbox.map(ibRow).join('')}</div>` : '';
   const bar = `<div class="tools"><span class="tx devnote">${r.on ? '이 컴퓨터: ' + esc(r.me) + (r.last ? ' · 마지막 동기화 ' + esc(new Date(r.last).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : '') : ''}</span>${r.on ? '<button class="btn" id="devsync">지금 동기화</button>' : ''}</div>`;
   if (!r.on) { V.innerHTML = emptyCard('계정 동기화를 켜면 다른 컴퓨터의 Finder 에서 열어 둔 탭을 여기서 이어 볼 수 있어요. 설정의 계정 동기화에서 켜 주세요.'); return; }
-  if (!r.devices.length) { V.innerHTML = bar + emptyCard(r.tabsOn ? '아직 다른 기기의 탭이 없어요. 다른 컴퓨터의 Finder 에서도 동기화와 "열린 탭" 을 켜 주세요.' : '이 컴퓨터는 열린 탭 맞추기를 꺼 두었어요. 설정의 계정 동기화에서 "열린 탭" 을 켜 주세요.'); return; }
+  if (!r.devices.length) { V.innerHTML = bar + ib + emptyCard(r.tabsOn ? '아직 다른 기기의 탭이 없어요. 다른 컴퓨터의 Finder 에서도 동기화와 "열린 탭" 을 켜 주세요.' : '이 컴퓨터는 열린 탭 맞추기를 꺼 두었어요. 설정의 계정 동기화에서 "열린 탭" 을 켜 주세요.'); return; }
   const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
-  V.innerHTML = bar + r.devices.map(d => { const n = d.wins.reduce((a, L) => a + L.length, 0);
+  V.innerHTML = bar + ib + r.devices.map(d => { const n = d.wins.reduce((a, L) => a + L.length, 0);
     return `<div class="day">${esc(d.name)} · 탭 ${n}개 · ${esc(ago(d.ts))} <button class="btn" data-devall="${esc(d.id)}">모두 열기</button></div>` + d.wins.map((L, i) => `<div class="card">${d.wins.length > 1 ? `<div class="item read"><span class="tx"><small>창 ${i + 1}</small></span></div>` : ''}${L.map(x => `<div class="item"><span class="lt">${esc(letter(x.u))}</span><span class="tx" data-devopen="${esc(x.u)}"><b>${esc(x.t || x.u)}</b><small>${esc(host(x.u))}</small></span></div>`).join('')}</div>`).join(''); }).join('');
   libDevices.data = r;
 }
@@ -681,15 +722,21 @@ function devWire() {
   V.addEventListener('click', async e => {
     if (LIB !== 'devices') return;
     const o = e.target.closest('[data-devopen]'); if (o) { call('open', o.dataset.devopen, true); return; }
+    const io = e.target.closest('[data-ibopen]'); if (io) { const x = await call('plus-inbox-open', io.dataset.ibopen); if (x && io.textContent.includes('복사')) toast('받은 글을 복사했어요.'); return; }
+    const idl = e.target.closest('[data-ibdel]'); if (idl) { await call('plus-inbox-del', idl.dataset.ibdel); libraryShow(); return; }
     const a = e.target.closest('[data-devall]'); if (a) { const d = ((libDevices.data || {}).devices || []).find(x => x.id === a.dataset.devall); if (!d) return; const all = d.wins.flat(); if (all.length > 20 && !confirm('탭 ' + all.length + '개를 열까요?')) return; for (const x of all) await call('open', x.u, true); toast('탭 ' + all.length + '개를 열었어요.'); return; }
     if (e.target.closest('#devsync')) { await call('sync-now'); toast('동기화를 시작했어요. 잠시 뒤 새 목록을 보여 드려요.'); setTimeout(() => { if (LIB === 'devices') libraryShow(); }, 6000); }
   });
 }
 function libWire() {
-  const mine = () => ['readlist', 'highlights', 'downloads'].includes(LIB);
+  const mine = () => ['readlist', 'highlights', 'downloads', 'ai'].includes(LIB);
   V.addEventListener('input', e => { if (mine() && e.target.id === 'lq') { LQ = e.target.value; clearTimeout(libWire.t); libWire.t = setTimeout(() => libraryShow(true), 150); } });
   V.addEventListener('click', async e => {
     if (!mine()) return;
+    const oo = e.target.closest('[data-offopen]'); if (oo) { await call('plus-off-open', oo.dataset.offopen); return; }
+    if (e.target.id === 'offall') { await call('plus-off-all'); return; }
+    const ac = e.target.closest('[data-aicopy]'); if (ac) { await call('plus-ai-copy', ac.dataset.aicopy); toast('요약을 복사했어요.'); return; }
+    const ad = e.target.closest('[data-aidel]'); if (ad) { await call('plus-ai-del', ad.dataset.aidel); toast('요약을 지웠어요.'); libraryShow(true); return; }
     const a = e.target.closest('[data-rlopen]'); if (a) { await call('rl-open', a.dataset.rlopen); libraryShow(true); return; }
     const r = e.target.closest('[data-rlread]'); if (r) { await call('rl-mark', r.dataset.rlread, r.dataset.v === '1'); libraryShow(true); return; }
     const m = e.target.closest('[data-rlrm]'); if (m) { await call('rl-remove', m.dataset.rlrm); toast('읽기 목록에서 뺐어요.'); libraryShow(true); return; }

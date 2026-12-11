@@ -11,6 +11,7 @@ const IC = {
 };
 if (new URLSearchParams(location.search).get('incognito') === '1') document.body.classList.add('incognito');
 let S = { tabs: [], groups: [], active: 0 }, dragId = 0, renaming = 0;
+const selC = id => ((S.sel || []).includes(id) ? ' sel' : '');
 function shown(url) {
   try { const u = new URL(url); if (u.href === 'https://paticle.com/') return 'Paticle'; if (u.href === 'finder://newtab/') return '새 탭'; return u.hostname || url; } catch (e) { return url || ''; }
 }
@@ -18,7 +19,7 @@ function tabHTML(t, G) {
   const fav = t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}" alt="" draggable="false">` : '<span class="dot"></span>';
   const title = t.error ? '페이지를 열 수 없음' : (t.title || shown(t.url) || '새 탭');
   const g = t.group && G.get(t.group);
-  const cls = 'vt' + (t.id === S.active ? ' on' : '') + (t.sleeping ? ' zz' : '') + (t.split ? ' sp' : '') + (g ? ' g gk-' + esc(g.color) : '');
+  const cls = 'vt' + (t.id === S.active ? ' on' : '') + selC(t.id) + (t.sleeping ? ' zz' : '') + (t.split ? ' sp' : '') + (g ? ' g gk-' + esc(g.color) : '');
   return `<div class="${cls}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(title + (t.sleeping ? ' (잠자는 탭)' : ''))}"><span class="fav">${fav}</span><span class="tt">${esc(title)}</span>`
     + (t.pinned ? '' : `${t.audible || t.muted ? `<button class="snd" data-mute="${t.id}" aria-label="${t.muted ? '소리 켜기' : '소리 끄기'}">${t.muted ? IC.mute : IC.snd}</button>` : ''}<button class="x" data-close="${t.id}" aria-label="탭 닫기" title="탭 닫기">${IC.x}</button>`) + '</div>';
 }
@@ -41,7 +42,7 @@ function draw() {
   document.querySelectorAll('.vt img').forEach(i => i.addEventListener('error', () => { i.replaceWith(Object.assign(document.createElement('span'), { className: 'dot' })); }));
   const on = document.querySelector('.vt.on'); if (on) on.scrollIntoView({ block: 'nearest' });
 }
-F.on('tabs', d => { S = d; document.body.classList.toggle('incognito', !!d.incognito); draw(); });
+F.on('tabs', d => { S = d; document.body.classList.toggle('selmode', !!d.selMode); document.body.classList.toggle('incognito', !!d.incognito); draw(); });
 const ACC = ['blue', 'green', 'pink', 'orange'];
 F.on('theme', d => ACC.forEach(a => document.body.classList.toggle('acc-' + a, !!d && d.accent === a)));
 F.on('group-rename', d => { if (d) rename(+d.gid, d.name); });
@@ -60,7 +61,10 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('mousedown', e => {
   const t = e.target.closest('.vt'); if (!t || e.target.closest('button')) return;
   if (e.button === 1) { e.preventDefault(); F.send('close-tab', +t.dataset.id); }
-  else if (e.button === 0) F.send('activate', +t.dataset.id);
+  else if (e.button === 0) {
+    if (S.selMode || e.ctrlKey || e.metaKey) { e.preventDefault(); F.send('sel', { act: 'toggle', id: +t.dataset.id }); return; }   // 여러 탭 고르기
+    F.send('activate', +t.dataset.id);
+  }
 });
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-close]'); if (c) { if (e.detail === 0) F.send('close-tab', +c.dataset.close); return; }
@@ -71,7 +75,12 @@ document.addEventListener('dblclick', e => { const g = e.target.closest('.vg'); 
 document.addEventListener('contextmenu', e => {
   e.preventDefault();
   const g = e.target.closest('.vg'); if (g) { F.send('group', { act: 'menu', gid: +g.dataset.gid, x: e.clientX, y: e.clientY }); return; }
-  const t = e.target.closest('.vt'); if (t) F.send('tab-menu', { id: +t.dataset.id, x: e.clientX, y: e.clientY });
+  const t = e.target.closest('.vt'); if (!t) return;
+  if (S.selMode) {   // 고르는 중: 안 고른 탭은 더하고, 고른 탭은 한꺼번에 메뉴
+    if ((S.sel || []).includes(+t.dataset.id)) F.send('sel', { act: 'menu', x: e.clientX, y: e.clientY }); else F.send('sel', { act: 'toggle', id: +t.dataset.id });
+    return;
+  }
+  F.send('tab-menu', { id: +t.dataset.id, x: e.clientX, y: e.clientY });
 });
 function rename(gid, name) {
   const g = document.querySelector(`.vg[data-gid="${gid}"]`); if (!g) return;
@@ -101,3 +110,5 @@ document.addEventListener('dragend', () => { dragId = 0; document.querySelectorA
 
 // 아이콘 그림을 못 불러오면 빈 그림 대신 기본 동그라미로
 document.addEventListener('error', e => { const im = e.target; if (im && im.tagName === 'IMG' && im.closest('.tab, .vt')) { const d = document.createElement('span'); d.className = 'dot'; im.replaceWith(d); } }, true);
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.selMode) F.send('sel', { act: 'clear' }); });

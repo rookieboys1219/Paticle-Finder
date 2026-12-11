@@ -1,7 +1,7 @@
 {
   "name": "paticle-finder",
   "productName": "Paticle Finder",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "description": "Paticle 전용 브라우저 - 모든 사이트를 Paticle 과 함께",
   "main": "main.js",
   "author": "Breaks Ideas Corp.",
@@ -9,7 +9,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --publish never"
+    "dist": "electron-builder --win nsis --publish never",
+    "check": "node check-before-build.js"
   },
   "devDependencies": {
     "electron": "^45.6.1",
@@ -70,7 +71,8 @@
       "boost-rec-preload.js",
       "fdevelop-pro.js",
       "stt.js",
-      "conv.js"
+      "conv.js",
+      "plus.js"
     ],
     "directories": {
       "output": "dist",

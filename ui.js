@@ -14,6 +14,7 @@ const IC = {
 };
 
 let S = { tabs: [], active: 0, incognito: false };
+const selC = id => ((S.sel || []).includes(id) ? ' sel' : '');
 let editing = false, dragId = 0;
 const cur = () => S.tabs.find(t => t.id === S.active);
 
@@ -72,8 +73,8 @@ function tabHTML(t, each, gs) {
     const fav = t.loading ? '<span class="spin"></span>' : t.favicon ? `<img src="${esc(t.favicon)}" alt="" draggable="false">` : '<span class="dot"></span>';
     const title = t.error ? '페이지를 열 수 없음' : (t.title || shown(t.url) || '새 탭');
     const tip = title + (t.sleeping ? ' (잠자는 탭 · 누르면 다시 열려요)' : '');
-    if (t.pinned) return `<div class="tab pin${t.id === S.active ? ' on' : ''}${t.sleeping ? ' zz' : ''}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(tip)}"><span class="fav">${fav}</span>${t.muted ? '<span class="pm">' + IC.mute + '</span>' : ''}</div>`;
-    return `<div class="tab${t.id === S.active ? ' on' : ''}${each < 92 ? ' narrow' : ''}${t.split ? ' sp' : ''}${S.tg && S.tg.mine && S.tg.tab === t.id ? ' tgs' : ''}${t.sleeping ? ' zz' : ''}${gs}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(tip)}">
+    if (t.pinned) return `<div class="tab pin${t.id === S.active ? ' on' : ''}${selC(t.id)}${t.sleeping ? ' zz' : ''}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(tip)}"><span class="fav">${fav}</span>${t.muted ? '<span class="pm">' + IC.mute + '</span>' : ''}</div>`;
+    return `<div class="tab${t.id === S.active ? ' on' : ''}${selC(t.id)}${each < 92 ? ' narrow' : ''}${t.split ? ' sp' : ''}${S.tg && S.tg.mine && S.tg.tab === t.id ? ' tgs' : ''}${t.sleeping ? ' zz' : ''}${gs}" role="tab" aria-selected="${t.id === S.active}" data-id="${t.id}" draggable="true" title="${esc(tip)}">
       <span class="fav">${fav}</span><span class="tt">${esc(title)}</span>
       ${t.audible || t.muted ? `<button class="snd" data-mute="${t.id}" title="${t.muted ? '소리 켜기' : '소리 끄기'}" aria-label="${t.muted ? '소리 켜기' : '소리 끄기'}">${t.muted ? IC.mute : IC.snd}</button>` : ''}
       <button class="x" data-close="${t.id}" title="탭 닫기 (Ctrl+W)" aria-label="탭 닫기">${IC.x}</button></div>`;
@@ -132,7 +133,7 @@ function draw() { drawTabs(); drawBar(); drawB3(); drawTr(); drawPage(); $('medi
 /* 테마: 밝게·어둡게는 운영체제 색 설정(nativeTheme)을 CSS 가 따라가고, 강조색은 클래스로 */
 const ACC = ['blue', 'green', 'pink', 'orange'];
 F.on('theme', d => { ACC.forEach(a => document.body.classList.toggle('acc-' + a, !!d && d.accent === a)); });
-F.on('tabs', d => { S = d; document.body.classList.toggle('incognito', !!d.incognito); document.body.classList.toggle('vton', !!d.vt); draw(); });
+F.on('tabs', d => { S = d; document.body.classList.toggle('selmode', !!d.selMode); document.body.classList.toggle('incognito', !!d.incognito); document.body.classList.toggle('vton', !!d.vt); draw(); });
 window.addEventListener('resize', drawTabs);
 
 /* ---------- 탭 줄 ---------- */
@@ -147,7 +148,10 @@ $('tabs').addEventListener('pointerdown', e => {
 $('tabs').addEventListener('mousedown', e => {
   const tab = e.target.closest('.tab'); if (!tab) return;
   if (e.button === 1) { e.preventDefault(); F.send('close-tab', +tab.dataset.id); return; }   // 가운데 클릭: 닫기
-  if (e.button === 0 && !e.target.closest('button')) F.send('activate', +tab.dataset.id);
+  if (e.button === 0 && !e.target.closest('button')) {
+    if (S.selMode || e.ctrlKey || e.metaKey) { e.preventDefault(); F.send('sel', { act: 'toggle', id: +tab.dataset.id }); return; }   // 여러 탭 고르기
+    F.send('activate', +tab.dataset.id);
+  }
 });
 /* 그룹 이름표: 누르면 접기/펴기, 오른쪽 클릭은 그룹 메뉴, 두 번 누르면 이름 바꾸기 */
 let gClickT = 0;
@@ -171,7 +175,12 @@ F.on('group-rename', d => { if (d) renameGroup(+d.gid, d.name); });
 $('tabs').addEventListener('contextmenu', e => {
   const gc = e.target.closest('.grp'); if (gc) { e.preventDefault(); F.send('group', { act: 'menu', gid: +gc.dataset.gid, x: e.clientX, y: e.clientY }); return; }
   const tab = e.target.closest('.tab'); if (!tab) return;
-  e.preventDefault(); F.send('tab-menu', { id: +tab.dataset.id, x: e.clientX, y: e.clientY });
+  e.preventDefault();
+  if (S.selMode) {   // 고르는 중: 안 고른 탭은 더하고, 고른 탭은 한꺼번에 메뉴
+    if ((S.sel || []).includes(+tab.dataset.id)) F.send('sel', { act: 'menu', x: e.clientX, y: e.clientY }); else F.send('sel', { act: 'toggle', id: +tab.dataset.id });
+    return;
+  }
+  F.send('tab-menu', { id: +tab.dataset.id, x: e.clientX, y: e.clientY });
 });
 $('tabs').addEventListener('click', e => {
   const c = e.target.closest('[data-close]'); if (c) { e.stopPropagation(); if (e.detail === 0) F.send('close-tab', +c.dataset.close); return; }
@@ -798,3 +807,6 @@ function fdevUi(p) {
 F.on('fdev', p => fdevUi(p));
 
 $('fdlinks').addEventListener('click', e => { const b = e.target.closest('[data-fl]'); if (b) F.send('fdev-link', +b.dataset.fl); });
+
+/* 여러 탭 고르기 끝내기 */
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.selMode) F.send('sel', { act: 'clear' }); });

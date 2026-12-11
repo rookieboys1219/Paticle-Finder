@@ -155,6 +155,7 @@ public static class PFI {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);
   public static void M(uint f, int d) { IN[] a = new IN[1]; a[0].type = 0; a[0].mi.flags = f; a[0].mi.data = (uint)d; SendInput(1, a, Marshal.SizeOf(typeof(IN))); }
+  public static void D(int dx, int dy) { IN[] a = new IN[1]; a[0].type = 0; a[0].mi.dx = dx; a[0].mi.dy = dy; a[0].mi.flags = 1; SendInput(1, a, Marshal.SizeOf(typeof(IN))); }
   public static void K(ushort vk, bool up) {
     IN[] a = new IN[1]; a[0].type = 1; a[0].ki.vk = vk; a[0].ki.scan = (ushort)MapVirtualKey(vk, 0);
     uint f = up ? 2u : 0u;
@@ -176,6 +177,7 @@ while ($true) {
     switch ($a[0]) {
       'M' { [void][PFI]::SetCursorPos([int]$a[1], [int]$a[2]) }
       'B' { [PFI]::M([uint32]$a[1], 0) }
+      'D' { [PFI]::D([int]$a[1], [int]$a[2]) }
       'W' { [PFI]::M([uint32]$a[1], [int]$a[2]) }
       'K' { [PFI]::K([uint16]$a[1], $a[2] -eq '1') }
       'U' { [PFI]::U([uint16]$a[1]) }
@@ -233,8 +235,51 @@ while ($true) {
     const cx = Math.min(1, Math.max(0, +x || 0)), cy = Math.min(1, Math.max(0, +y || 0));
     return [Math.round(r.x + cx * (r.width - 1)), Math.round(r.y + cy * (r.height - 1))];
   }
-  function injRelease() { if (!C.inj) { C.held.clear(); return; } for (const h of C.held) { const [k, v] = h.split(':'); if (k === 'b') inj('B ' + BTN[v][1]); else inj('K ' + v + ' 1'); } C.held.clear(); }
+  function injRelease() { padReset(); if (!C.inj) { C.held.clear(); return; } for (const h of C.held) { const [k, v] = h.split(':'); if (k === 'b') inj('B ' + BTN[v][1]); else inj('K ' + v + ' 1'); } C.held.clear(); }
   let lastFocus = 0;
+
+  /* ---------- 가상 게임패드 (폰 화면의 패드 → 이 PC 의 키보드·마우스) ----------
+     게임에 진짜 게임패드(XInput)를 만들어 주는 게 아니라, 키보드와 마우스 입력으로 바꿔 넣는다.
+     폰이 보내는 건 스틱 방향과 눌린 버튼 이름뿐이고, 어떤 키가 되는지는 여기(이 PC)에서 정한다. */
+  const PADMAP = {
+    fps: {   // 3D·슈팅: 왼쪽 스틱 WASD, 오른쪽 화면 끌기 = 마우스 시점
+      ls: { up: 0x57, down: 0x53, left: 0x41, right: 0x44 }, look: true,
+      keys: { A: 0x20, B: 0xA2, X: 0x52, Y: 0x45, LB: 0x51, RB: 0xA0, Up: 0x31, Down: 0x32, Left: 0x33, Right: 0x34, Start: 0x1B, Back: 0x09 },
+      mouse: { RT: 0, LT: 2 },
+    },
+    arrows: {   // 2D·캐주얼: 왼쪽 스틱과 십자키 방향키
+      ls: { up: 0x26, down: 0x28, left: 0x25, right: 0x27 }, look: false,
+      keys: { A: 0x20, B: 0x58, X: 0x5A, Y: 0x43, LB: 0x41, RB: 0x53, LT: 0xA0, RT: 0xA2, Up: 0x26, Down: 0x28, Left: 0x25, Right: 0x27, Start: 0x0D, Back: 0x1B },
+      mouse: {},
+    },
+  };
+  C.padHeld = new Set();
+  function padSet(want) {
+    for (const h of [...C.padHeld]) if (!want.has(h)) { const [t, v] = h.split(':'); if (t === 'b') inj('B ' + BTN[v][1]); else inj('K ' + v + ' 1'); C.padHeld.delete(h); }
+    for (const h of want) if (!C.padHeld.has(h)) { const [t, v] = h.split(':'); if (t === 'b') inj('B ' + BTN[v][0]); else inj('K ' + v + ' 0'); C.padHeld.add(h); }
+  }
+  function padReset() { if (C.padHeld && C.padHeld.size) { if (C.inj) padSet(new Set()); C.padHeld.clear(); } }
+  const num = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
+  function padInput(m) {
+    const P = PADMAP[m.p] || PADMAP.fps;
+    if (C.srcKind === 'window' && Date.now() - lastFocus > 1500) { lastFocus = Date.now(); inj('F ' + C.src.split(':')[1]); }
+    if (Array.isArray(m.look)) {   // 오른쪽 화면 끌기: 마우스 시점 (상대 이동)
+      if (!P.look) return;
+      const dx = Math.round(num(m.look[0], -400, 400)), dy = Math.round(num(m.look[1], -400, 400));
+      if (dx || dy) inj('D ' + dx + ' ' + dy);
+      return;
+    }
+    const want = new Set();
+    const lx = num(m.lx, -1, 1), ly = num(m.ly, -1, 1), T = 0.35;
+    if (ly < -T) want.add('k:' + P.ls.up); else if (ly > T) want.add('k:' + P.ls.down);
+    if (lx < -T) want.add('k:' + P.ls.left); else if (lx > T) want.add('k:' + P.ls.right);
+    for (const n of (Array.isArray(m.b) ? m.b : []).slice(0, 14)) {
+      const name = String(n);
+      if (P.keys[name] != null) want.add('k:' + P.keys[name]);
+      else if (P.mouse[name] != null) want.add('b:' + P.mouse[name]);
+    }
+    padSet(want);
+  }
   function input(m) {
     const A = C.approved, c = conf();
     if (!A || !A.ctrl || !c.ctrl || !C.active || process.platform !== 'win32') return;
@@ -260,7 +305,9 @@ while ($true) {
       for (const x of mods.reverse()) inj('K ' + x + ' 1');
     } else if (k === 'text') {
       for (const ch of String(m.text || '').slice(0, 500)) { for (let i = 0; i < ch.length; i++) { const cc = ch.charCodeAt(i); if (cc === 10) { inj('K 13 0'); inj('K 13 1'); } else inj('U ' + cc); } }
-    } else if (k === 'release') injRelease();
+    } else if (k === 'pad') padInput(m);
+    else if (k === 'padoff') padReset();
+    else if (k === 'release') injRelease();
   }
   setInterval(() => { if (C.active && C.srcKind === 'window') updateRect(); }, 1500);
 

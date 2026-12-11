@@ -72,6 +72,10 @@ jobs:
           echo '{"id":1,"pcm":""}' | ./local-stt/finder-stt/finder-stt.exe ./no-model || true
           rm -rf pyout pybuild
 
+      # ---- 빌드 전 자동 점검: 문법 · 빠진 파일 · 라이브러리 · 실제로 12초 켜 보기. 실패하면 여기서 멈춰서 Release 를 만들지 않는다 ----
+      - name: 빌드 전 자동 점검
+        run: node check-before-build.js
+
       - name: 설치 파일 만들기
         run: npx electron-builder --win nsis --publish never
 
@@ -85,7 +89,9 @@ jobs:
           for f in "dist/PaticleFinder-Setup.exe" "dist/PaticleFinder-Setup.exe.blockmap" "dist/latest.yml"; do
             [ -f "$f" ] || { echo "::error::$f 파일이 만들어지지 않았어요."; exit 1; }
           done
-          gh release create "v$V" --draft --title "Paticle Finder $V" --notes "Paticle Finder $V" --target "$GITHUB_SHA"
+          NOTES="Paticle Finder $V"
+          for f in "$V 변경 내용.txt"; do [ -f "$f" ] && NOTES=$(cat "$f"); done
+          gh release create "v$V" --draft --title "Paticle Finder $V" --notes "$NOTES" --target "$GITHUB_SHA"
           gh release upload "v$V" "dist/PaticleFinder-Setup.exe" "dist/PaticleFinder-Setup.exe.blockmap" "dist/latest.yml" --clobber
           gh release edit "v$V" --draft=false --latest
           echo "완료: v$V 공개"

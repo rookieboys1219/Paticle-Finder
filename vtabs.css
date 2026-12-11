@@ -46,3 +46,6 @@ body.narrow .vg{ height:8px; padding:0; margin:6px 6px 2px; }
 body.narrow .vg svg{ display:none; }
 body.narrow #vpins .vt{ width:38px; }
 body.narrow .vtf .vbtn{ justify-content:center; }
+
+/* 여러 탭 고르기 */
+.vt.sel{ background:var(--tab-on); color:var(--ink); box-shadow:0 0 0 2px var(--blue) inset; }

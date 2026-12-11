@@ -1,0 +1,24 @@
+# 코드를 올릴 때마다 자동 점검 (설치 파일은 만들지 않음). 결과는 Actions 탭과 커밋 옆 표시로 볼 수 있다.
+name: 자동 점검
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 부품 설치
+        run: npm install
+      - name: 번역 · 받아쓰기 엔진 자리 만들기 (점검용 빈 폴더)
+        shell: bash
+        run: mkdir -p local-stt local-translation
+      - name: 자동 점검 (문법 · 빠진 파일 · 라이브러리 · 실제로 켜 보기)
+        run: node check-before-build.js

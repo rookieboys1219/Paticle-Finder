@@ -484,3 +484,7 @@ body.fd-close-never .tab .x{ display:none; }
 body:not(.fdev) .tab{height:30px;margin:0 2px 4px;border-radius:11px}
 body:not(.fdev) .tab.on{background:color-mix(in srgb,var(--tab-on) 90%,#9270ed);box-shadow:inset 3px 0 #9669e7}
 .tab .x{width:25px;height:25px;-webkit-app-region:no-drag}
+
+/* 여러 탭 고르기: 고른 탭은 강조색 테두리와 옅은 배경 */
+.tab.sel{ background:var(--tab-on); color:var(--ink); box-shadow:0 0 0 2px var(--blue) inset; }
+.tab.sel::after{ content:''; position:absolute; right:6px; top:6px; width:8px; height:8px; border-radius:50%; background:var(--blue); }
