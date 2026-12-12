@@ -638,16 +638,18 @@ function drawTr() {
   if (!web) { closeTr(); return; }
   const dl = r && r.dl;
   $('trtitle').textContent = done ? '한국어로 번역했어요' : busy ? '번역하는 중이에요' : '이 페이지를 한국어로 번역할까요?';
-  let msg = '영어 → 한국어', pct = -1;
+  const from = (r && r.src) || (S.trMode === 'local' ? '영어' : '외국어');
+  let msg = from + ' → 한국어', pct = -1;
   if (busy && dl) { msg = '처음 한 번만 번역 모델을 받는 중… ' + (dl.total ? mb(dl.got) + ' / ' + mb(dl.total) : mb(dl.got)); pct = dl.total ? dl.got / dl.total : 0; }
   else if (busy) { msg = r.total ? '번역하는 중… ' + r.n + ' / ' + r.total : '페이지의 글을 모으는 중…'; pct = r.total ? r.n / r.total : 0; }
-  else if (done) msg = '영어 → 한국어 · 번역됨';
+  else if (done) msg = from + ' → 한국어 · 번역됨' + (r.local ? ' (PC 번역)' : '');
   $('trmsg').textContent = msg;
   $('trbarw').hidden = pct < 0; if (pct >= 0) $('trbar').style.width = Math.round(pct * 100) + '%';
   $('trgo').textContent = busy ? '멈추기' : done ? '다시 번역됨' : '번역';
   $('trgo').disabled = done;
   $('trorig').disabled = !busy && !done;
   $('trauto').checked = !!S.trAuto;
+  const note = document.querySelector('#trp .trnote'); if (note) note.textContent = S.trMode === 'local' || S.incognito ? '이 컴퓨터 안에서 번역해요. 페이지의 글이 밖으로 나가지 않아요. (영어만)' : '구글 번역 서버로 번역해요. 시크릿 창에서는 이 컴퓨터 안에서만 번역해요.';
   $('trnever').checked = !!(r && r.never);
 }
 function openTr() { TRP.hidden = false; setOverlay(); drawTr(); }

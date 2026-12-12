@@ -605,8 +605,9 @@ async function drawTrSet() {
   box.innerHTML = `
   <h2>페이지 번역</h2>
   <div class="card">
-    <div class="row"><span class="tx"><b>영어 페이지는 항상 한국어로 번역</b><small>영어 페이지를 열면 바로 번역해요. 끄면 크롬처럼 사이트마다 한 번 "번역할까요?"를 물어봐요. 주소창의 번역 단추로 원문을 다시 볼 수 있어요.</small></span><label class="sw"><input type="checkbox" id="trautoset" ${st.auto ? 'checked' : ''}><i></i></label></div>
-    <div class="row"><span class="tx"><b>번역 모델</b><small>${!st.engine ? '이 Finder 에는 번역 엔진이 들어 있지 않아요. 새 버전으로 업데이트해 주세요.'
+    <div class="row"><span class="tx"><b>번역 방식</b><small>${st.mode === 'local' ? '이 컴퓨터 안에서만 번역해요. 글이 밖으로 나가지 않지만 영어만 되고 정확도가 낮아요.' : '구글 번역 서버로 번역해서 정확하고, 영어 말고 일본어 · 중국어 같은 다른 언어도 돼요. 시크릿 창과 인터넷이 안 될 때는 PC 모델로 번역해요.'}</small></span><select id="trmodeset"><option value="online" ${st.mode !== 'local' ? 'selected' : ''}>온라인 번역 (추천)</option><option value="local" ${st.mode === 'local' ? 'selected' : ''}>이 컴퓨터 안에서만</option></select></div>
+    <div class="row"><span class="tx"><b>외국어 페이지는 항상 한국어로 번역</b><small>외국어 페이지를 열면 바로 번역해요. 끄면 크롬처럼 사이트마다 한 번 "번역할까요?"를 물어봐요. 주소창의 번역 단추로 원문을 다시 볼 수 있어요.</small></span><label class="sw"><input type="checkbox" id="trautoset" ${st.auto ? 'checked' : ''}><i></i></label></div>
+    <div class="row"><span class="tx"><b>PC 번역 모델</b><small>${!st.engine ? '이 Finder 에는 번역 엔진이 들어 있지 않아요. 새 버전으로 업데이트해 주세요.'
       : st.dl ? '받는 중… ' + mb(st.dl.got) + (st.dl.total ? ' / ' + mb(st.dl.total) : '')
       : m ? '받아 둠 · ' + mb(m.size) + ' · 인터넷 없이 이 컴퓨터 안에서 번역해요. 페이지의 글은 밖으로 나가지 않아요.'
       : '아직 받지 않았어요. 처음 번역할 때 한 번만 받아요 (약 250MB).'}</small></span>
@@ -615,7 +616,8 @@ async function drawTrSet() {
     ${st.never.map(h => `<div class="row"><span class="lt">${esc(h.charAt(0).toUpperCase())}</span><span class="tx"><b>${esc(h)}</b><small>번역하지 않는 사이트</small></span><button class="ibtn" data-trnever="${esc(h)}" title="목록에서 빼기">${IC.x}</button></div>`).join('')}
   </div>`;
   const on = (sel, ev, fn) => box.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn));
-  on('#trautoset', 'change', async e => { await call('tr-auto', e.target.checked); toast(e.target.checked ? '영어 페이지를 열면 바로 번역해요.' : '사이트마다 번역할지 물어볼게요.'); });
+  on('#trmodeset', 'change', async e => { await call('tr-mode', e.target.value); toast(e.target.value === 'local' ? '이 컴퓨터 안에서만 번역해요.' : '온라인 번역을 써요.'); drawTrSet(); });
+  on('#trautoset', 'change', async e => { await call('tr-auto', e.target.checked); toast(e.target.checked ? '외국어 페이지를 열면 바로 번역해요.' : '사이트마다 번역할지 물어볼게요.'); });
   on('#trget', 'click', async e => {
     e.target.disabled = true; toast('번역 모델을 받고 있어요.');
     const poll = setInterval(drawTrSet, 1000);

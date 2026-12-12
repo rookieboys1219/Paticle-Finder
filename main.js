@@ -71,7 +71,7 @@ function errLog(where, e) {
 process.on('uncaughtException', e => errLog('main', e));
 process.on('unhandledRejection', e => errLog('main promise', e));
 const ACCENTS = ['paticle', 'blue', 'green', 'pink', 'orange'];
-const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, dlSort: false, dlNotify: true, adKr: true, adCookie: true, newtab: 'finder', sleep: 30, theme: 'system', accent: 'paticle', vtabs: false, vtNarrow: false, gestures: true, drawerDays: 0, darkSites: false, trAuto: false };
+const DEF_SETTINGS = { startup: 'restore', home: '', search: 'paticle', dlDir: '', dlAsk: false, dlSort: false, dlNotify: true, adKr: true, adCookie: true, newtab: 'finder', sleep: 30, theme: 'system', accent: 'paticle', vtabs: false, vtNarrow: false, gestures: true, drawerDays: 0, darkSites: false, trAuto: false, trMode: 'online' };
 let iconsDirty = true;   // 0.7.4: 아이콘이 바뀐 때만 아이콘 파일을 쓴다 (처음 한 번은 예전 파일에서 옮겨 쓴다)
 let DB = { snoozed: [], bookmarks: [], history: [], downloads: [], ad: { on: true, allow: [] }, settings: { ...DEF_SETTINGS }, perms: {}, ntHide: [], pw: [], pwNever: [], icons: {}, bmDel: [], drawer: [], readlist: [], rlDel: [], hl: {}, tour: '', fdev: { active: '', packs: [] }, fdevHist: {}, fdevLocal: { uiCss: '', siteCss: {}, hide: {}, off: false, offSites: [], look: {} }, ntTodo: [], spaces: [], focus: { until: 0, block: null, mins: 25 }, webPanels: [], apps: [], watch: [], macros: [], sessions: [], site: {}, nt: { bg: 'alpine', img: '', ts: 0, clock: true, weather: false, city: '', lat: 0, lon: 0, sites: true, pins: [] }, stats: { days: {}, who: {} }, setT: 0, sync: { on: false, last: 0, account: '', err: '' } }, saveT = 0;
 function loadDB() {
@@ -136,6 +136,7 @@ function cleanSettings(x) {
     drawerDays: [0, 1, 3, 7, 14].includes(+x.drawerDays) ? +x.drawerDays : 0,
     darkSites: !!x.darkSites,
     trAuto: !!x.trAuto,
+    trMode: x.trMode === 'local' ? 'local' : 'online',
   };
 }
 function saveDB(now) {
@@ -2122,14 +2123,14 @@ function tabState(t) {
   let canBack = false, canFwd = false, zoom = 1;
   try { canBack = wc.navigationHistory.canGoBack(); canFwd = wc.navigationHistory.canGoForward(); zoom = wc.getZoomFactor(); } catch (e) {}
   const sp = W_of(t) && W_of(t).split, si = sp ? sp.ids.indexOf(t.id) : -1;
-  return { id: t.id, title: t.title, url: t.lazy || t.url, split: si >= 0 ? String(si + 1) : '', reader: !!t.readerOn, tr: (() => { const r = t.tr || trNew(); return { state: r.state, n: r.n, total: r.total, en: r.en, never: isWeb(t.url) && noTr(t.url), dl: TR.dl ? { got: TR.dl.got, total: TR.dl.total } : null }; })(), favicon: favOf(t), bookmarked: isBookmarked(t.lazy || t.url), pinned: !!t.pinned, hl: isWeb(t.url) ? hlLive(t.url).length : 0, rl: inReadlist(t.lazy || t.url), rec: !!t.rec, recN: t.rec ? t.rec.steps.length : 0, macro: t.macro || '', group: t.group || 0, media: !!t.media, playing: !!t.playing, sleeping: !!(t.sleeping && t.lazy), blocked: t.blocked || 0,
+  return { id: t.id, title: t.title, url: t.lazy || t.url, split: si >= 0 ? String(si + 1) : '', reader: !!t.readerOn, tr: (() => { const r = t.tr || trNew(); return { state: r.state, n: r.n, total: r.total, en: r.en, src: r.src || '', local: !!r.local, never: isWeb(t.url) && noTr(t.url), dl: TR.dl ? { got: TR.dl.got, total: TR.dl.total } : null }; })(), favicon: favOf(t), bookmarked: isBookmarked(t.lazy || t.url), pinned: !!t.pinned, hl: isWeb(t.url) ? hlLive(t.url).length : 0, rl: inReadlist(t.lazy || t.url), rec: !!t.rec, recN: t.rec ? t.rec.steps.length : 0, macro: t.macro || '', group: t.group || 0, media: !!t.media, playing: !!t.playing, sleeping: !!(t.sleeping && t.lazy), blocked: t.blocked || 0,
     shield: !adEngine ? 'none' : !DB.ad.on ? 'off' : adAllowed(t.lazy || t.url) ? 'allow' : 'on', loading: t.loading, canBack, canFwd, error: t.error || null, crashed: t.crashed, zoom, muted: wc.isAudioMuted(), audible: wc.isCurrentlyAudible() };
 }
 function W_of(t) { if (t && t.W && t.W.tabs.get(t.id) === t) return t.W; for (const W of wins.values()) if (W.tabs.get(t.id) === t) return W; return null; }
 function sendTabs(W) {
   if (!W || !W.win || W.win.isDestroyed()) return;   // 창을 닫는 중에 늦게 온 탭 이벤트는 무시
   if (W.sel) { for (const x of [...W.sel]) if (!W.tabs.has(x)) W.sel.delete(x); if (!W.sel.size) W.selMode = false; }
-  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, sel: [...(W.sel || [])], selMode: !!W.selMode, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow, space: (() => { const x = spaceOf(W.space); return x ? { name: x.name, color: x.color, focus: !!x.focus } : null; })(), spaceId: W.space || '', spaceCanAdd: DB.spaces.length < SPACE_MAX, spacePresets: DB.spaces.length ? [] : SPACE_PRESETS, spaces: W.incognito ? [] : [{ id: '', name: '기본', color: 'gray' }].concat(DB.spaces).map(x => ({ id: x.id, name: x.name, color: x.color, focus: !!x.focus, sep: !!x.sep, n: spaceTabCount(W, x.id) })), focus: focusOn() ? DB.focus.until : 0, dark: !!DB.settings.darkSites, trAuto: !!DB.settings.trAuto, tg: TG.host ? { code: TG.host.code, n: [...TG.host.peers.values()].filter(p => p.ok).length, mine: TG.host.t.W === W, tab: TG.host.t.id, ctrl: [...TG.host.peers.values()].some(p => p.ok && p.mode === 'ctrl') } : null });
+  send(W, 'tabs', { tabs: W.order.map(id => tabState(W.tabs.get(id))), groups: [...W.groups.values()].map(g => ({ ...g })), active: W.active, sel: [...(W.sel || [])], selMode: !!W.selMode, incognito: W.incognito, side: !!(W.side && W.side.open), split: !!W.split, vt: !!DB.settings.vtabs, vtn: !!DB.settings.vtNarrow, space: (() => { const x = spaceOf(W.space); return x ? { name: x.name, color: x.color, focus: !!x.focus } : null; })(), spaceId: W.space || '', spaceCanAdd: DB.spaces.length < SPACE_MAX, spacePresets: DB.spaces.length ? [] : SPACE_PRESETS, spaces: W.incognito ? [] : [{ id: '', name: '기본', color: 'gray' }].concat(DB.spaces).map(x => ({ id: x.id, name: x.name, color: x.color, focus: !!x.focus, sep: !!x.sep, n: spaceTabCount(W, x.id) })), focus: focusOn() ? DB.focus.until : 0, dark: !!DB.settings.darkSites, trAuto: !!DB.settings.trAuto, trMode: DB.settings.trMode === 'local' ? 'local' : 'online', tg: TG.host ? { code: TG.host.code, n: [...TG.host.peers.values()].filter(p => p.ok).length, mine: TG.host.t.W === W, tab: TG.host.t.id, ctrl: [...TG.host.peers.values()].some(p => p.ok && p.mode === 'ctrl') } : null });
   if (!W.incognito) saveSession();
   const t = W.tabs.get(W.active);
   if (t) { const x = spaceOf(W.space); W.win.setTitle((t.title || 'Paticle Finder') + (W.incognito ? ' (시크릿)' : x ? ' (' + x.name + ')' : '') + ' - Paticle Finder'); }
@@ -3658,7 +3659,7 @@ function trStart() {
   return TR.readyP;
 }
 function trStop() { const p = TR.proc; TR.proc = null; TR.readyP = null; if (p) { try { p.kill(); } catch (e) {} } }
-async function trTranslate(texts, keep) {   // keep: 번역 기억에 남길지 (시크릿 창은 남기지 않음)
+async function trLocal(texts, keep) {   // PC 안의 모델로 번역 (keep: 번역 기억에 남길지)
   const c = trCache(), out = new Array(texts.length), need = [], at = [];
   texts.forEach((t, i) => { const v = c.get(t); if (v != null) out[i] = v; else { need.push(t); at.push(i); } });
   if (need.length) {
@@ -3675,7 +3676,90 @@ async function trTranslate(texts, keep) {   // keep: 번역 기억에 남길지 
   return out;
 }
 
+/* 0.8.1 온라인 번역: 크롬과 같은 구글 번역 서버로 번역해서 정확하고, 영어 말고 일본어 · 중국어 같은 다른 언어도 번역한다.
+   설정에서 "이 컴퓨터 안에서만" 을 고르거나 시크릿 창이면 예전처럼 PC 안의 모델로 번역한다.
+   온라인 번역이 안 되면 (인터넷 끊김 등) PC 모델이 있을 때 그걸로 이어서 번역한다. */
+const TR_GKEY = 'AIzaSyATBXajvzQLTDHEQbcpq0Ihe0vWDHmO520';
+const trOnlineOn = W => DB.settings.trMode !== 'local' && !(W && W.incognito);
+const trLocalReady = () => trHasEngine() && trHasModel();
+const trEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const trUnesc = s => String(s == null ? '' : s).replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+async function trFetch(url, opt, ms) {
+  const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), ms || 20000);
+  try { return await session.fromPartition(PARTITION).fetch(url, { ...opt, signal: ctrl.signal, cache: 'no-store' }); }
+  catch (e) { throw new Error(ctrl.signal.aborted ? 'ONLINE_TIMEOUT' : 'ONLINE'); }
+  finally { clearTimeout(to); }
+}
+async function trPaBatch(texts) {   // 여러 문단을 한 번에 (크롬 번역과 같은 서버)
+  const r = await trFetch('https://translate-pa.googleapis.com/v1/translateHtml', { method: 'POST', headers: { 'Content-Type': 'application/json+protobuf', 'X-Goog-API-Key': TR_GKEY }, body: JSON.stringify([[texts.map(trEsc), 'auto', 'ko'], 'te_lib']) });
+  if (!r.ok) throw new Error(r.status === 429 ? 'ONLINE_BUSY' : 'ONLINE_HTTP ' + r.status);
+  const j = await r.json();
+  if (!Array.isArray(j) || !Array.isArray(j[0]) || j[0].length !== texts.length) throw new Error('ONLINE_BAD');
+  return { out: j[0].map(trUnesc), langs: Array.isArray(j[1]) ? j[1] : [] };
+}
+async function trGtxOne(text) {     // 예비 서버: 한 문단씩
+  const q = 'client=gtx&sl=auto&tl=ko&dt=t&q=' + encodeURIComponent(text);
+  const r = text.length < 1500 ? await trFetch('https://translate.googleapis.com/translate_a/single?' + q, {}, 15000)
+    : await trFetch('https://translate.googleapis.com/translate_a/single', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: q }, 15000);
+  if (!r.ok) throw new Error(r.status === 429 ? 'ONLINE_BUSY' : 'ONLINE_HTTP ' + r.status);
+  const j = await r.json();
+  return { out: (Array.isArray(j[0]) ? j[0] : []).map(x => (x && x[0]) || '').join(''), lang: typeof j[2] === 'string' ? j[2] : '' };
+}
+async function trOnline(texts) {
+  const batches = []; let cur = [], len = 0;
+  texts.forEach((t, i) => { if (cur.length && (cur.length >= 40 || len + t.length > 4500)) { batches.push(cur); cur = []; len = 0; } cur.push(i); len += t.length; });
+  if (cur.length) batches.push(cur);
+  const out = new Array(texts.length).fill(''), langs = [];
+  let next = 0;
+  const work = async () => {
+    while (next < batches.length) {
+      const b = batches[next++], part = b.map(i => texts[i]);
+      let res;
+      try { res = await trPaBatch(part); }
+      catch (e) {   // 큰 서버가 안 되면 예비 서버로 한 문단씩
+        if (e.message === 'ONLINE' || e.message === 'ONLINE_TIMEOUT') throw e;
+        res = { out: [], langs: [] };
+        for (let k = 0; k < part.length; k += 4) {
+          const got = await Promise.all(part.slice(k, k + 4).map(trGtxOne));
+          got.forEach(g => { res.out.push(g.out); res.langs.push(g.lang); });
+        }
+      }
+      b.forEach((i, k) => { out[i] = res.out[k] || ''; if (res.langs[k]) langs.push(res.langs[k]); });
+    }
+  };
+  await Promise.all([work(), work(), work()].slice(0, Math.min(3, batches.length)));
+  return { out, langs };
+}
+/** 번역하기. keep=false (시크릿 창) 이면 번역 기억에 남기지 않고 PC 안에서만 번역한다 */
+async function trTranslate(texts, keep, info) {
+  const online = DB.settings.trMode !== 'local' && keep !== false;
+  if (online) {
+    const c = trCache(), out = new Array(texts.length), need = [], at = [];
+    texts.forEach((t, i) => { const v = c.get('g\u0001' + t); if (v != null) out[i] = v; else { need.push(t); at.push(i); } });
+    if (!need.length) return out;
+    try {
+      const r = await trOnline(need);
+      r.out.forEach((v, k) => { out[at[k]] = v; if (v) trCachePut('g\u0001' + need[k], v); });
+      if (info) info.langs = (info.langs || []).concat(r.langs);
+      return out;
+    } catch (e) {
+      if (!trLocalReady()) throw e;
+      if (info) info.fell = true;   // 인터넷이 안 되면 PC 모델로 이어서 번역
+    }
+  }
+  if (!trHasEngine()) throw new Error('NOENGINE');
+  if (!trHasModel()) throw new Error('NOLOCALMODEL');
+  return trLocal(texts, keep);
+}
+const TR_LANG = { en: '영어', ja: '일본어', zh: '중국어', 'zh-CN': '중국어', 'zh-TW': '중국어(번체)', es: '스페인어', fr: '프랑스어', de: '독일어', ru: '러시아어', vi: '베트남어', th: '태국어', it: '이탈리아어', pt: '포르투갈어', id: '인도네시아어', ar: '아랍어', tr: '튀르키예어', nl: '네덜란드어', pl: '폴란드어', uk: '우크라이나어', hi: '힌디어', ms: '말레이어', tl: '필리핀어', sv: '스웨덴어' };
+const trLangName = langs => { const n = {}; for (const l of langs || []) if (l && l !== 'ko' && l !== 'und') n[l] = (n[l] || 0) + 1; const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; return top ? (TR_LANG[top[0]] || TR_LANG[top[0].split('-')[0]] || top[0]) : ''; };
+
 /* 페이지 안에서 하는 일 (Finder 전용 격리 공간 1052, 사이트 스크립트와 따로 논다) */
+const TR_DETECT_ANY = `(()=>{const l=(document.documentElement.lang||'').toLowerCase();if(/^ko/.test(l))return false;
+let s='';try{s=(document.body&&document.body.innerText||'').slice(0,6000)}catch(e){}
+const L=(s.match(/\\p{L}/gu)||[]).length,ko=(s.match(/[\uac00-\ud7af]/g)||[]).length;
+return L>=40&&ko<L*0.05})()`;
 const TR_DETECT = `(()=>{const l=(document.documentElement.lang||'').toLowerCase();if(/^ko/.test(l))return false;
 let s='';try{s=(document.body&&document.body.innerText||'').slice(0,6000)}catch(e){}
 const lat=(s.match(/[A-Za-z]/g)||[]).length,ko=(s.match(/[\\uac00-\\ud7af]/g)||[]).length,cjk=(s.match(/[\\u3040-\\u30ff\\u4e00-\\u9fff]/g)||[]).length;
@@ -3684,20 +3768,20 @@ return lat>300&&ko<lat*0.02&&cjk<lat*0.02&&/\\b(the|and|of|to|is|for|with)\\b/i.
 // 0.6 Aurora: 문단 단위 번역 — 같은 문단(p · li · 제목 · 표 칸 …) 안의 글 조각을 한 문장으로 이어서 번역한다.
 // 링크 · 굵게 같은 인라인 태그 때문에 문장이 끊겨 번역되던 문제를 없앤다. 번역은 문단의 첫 글 조각에 넣고, 나머지 일반 글 조각은 비운다.
 // 링크 글은 지우지 않고 남겨서 계속 누를 수 있게 한다 (문단이 거의 링크 하나뿐이면 링크 안에 번역을 넣는다).
-const TR_COLLECT = key => `(()=>{const SKIP='pre,code,kbd,samp,script,style,noscript,textarea,input,select,option,svg,math,[contenteditable=""],[contenteditable=true],[translate=no],.notranslate,[aria-hidden=true]';
+const TR_COLLECT = (key, any) => `(()=>{const RX=${any ? '/\\p{L}{2}/u' : '/[A-Za-z]{2}/'};const SKIP='pre,code,kbd,samp,script,style,noscript,textarea,input,select,option,svg,math,[contenteditable=""],[contenteditable=true],[translate=no],.notranslate,[aria-hidden=true]';
 const BLOCK='p,li,h1,h2,h3,h4,h5,h6,td,th,dd,dt,blockquote,figcaption,caption,summary,label,legend,button,article,section,aside,header,footer,nav,main,div';
 const LINK='a,button,[role=button],[role=link]';
 const units=new Map(),order=[];const w=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT);let n;const vh=innerHeight;
 while((n=w.nextNode())){const t=n.data;if(!t.trim())continue;const el=n.parentElement;if(!el||el.closest(SKIP))continue;
-const lang=(el.closest('[lang]')||{}).lang||'';if(lang&&!/^en/i.test(lang)&&lang!==document.documentElement.lang)continue;
+if(!${any ? 1 : 0}){const lang=(el.closest('[lang]')||{}).lang||'';if(lang&&!/^en/i.test(lang)&&lang!==document.documentElement.lang)continue;}
 const blk=el.closest(BLOCK)||el;let u=units.get(blk);if(!u){u={b:blk,ns:[]};units.set(blk,u);order.push(u);}u.ns.push(n);}
 const rows=[];
 for(const u of order){let ns=u.ns;const full=ns.map(x=>x.data).join('');
-if(full.length<2||!/[A-Za-z]{2}/.test(full)||/[\\uac00-\\ud7af]/.test(full))continue;
+if(full.length<2||!RX.test(full)||/[\\uac00-\\ud7af]/.test(full))continue;
 let r=null;try{r=u.b.getBoundingClientRect()}catch(e){};if(r&&r.width===0&&r.height===0&&!u.b.offsetParent)continue;
 const top=r?r.top:1e9,d=top<-200?1e6-top:top>vh?top:-1e6+top;
 const groups=full.length>1500?ns.map(x=>[x]):[ns];
-for(const g of groups){const o=g.map(x=>x.data).join(' ');if(o.trim().length<2||!/[A-Za-z]{2}/.test(o))continue;
+for(const g of groups){const o=g.map(x=>x.data).join(' ');if(o.trim().length<2||!RX.test(o))continue;
 const inL=g.map(x=>!!(x.parentElement&&x.parentElement.closest(LINK)&&u.b.contains(x.parentElement.closest(LINK))&&x.parentElement.closest(LINK)!==u.b));
 const lch=g.reduce((s,x,i)=>s+(inL[i]?x.data.trim().length:0),0),mostly=lch>=o.trim().length*0.6;
 rows.push({ns:g,os:g.map(x=>x.data),inL,mostly,o,d});}}
@@ -3732,7 +3816,7 @@ r.ns.forEach((x,k)=>{let t=out[k]==null?'':out[k];if(k===0&&t)t=lead+t.replace(/
 r.after=r.ns.map(x=>x.data);try{const pe=r.ns[0].parentElement;if(pe&&!pe.hasAttribute('title')){pe.setAttribute('title','원문: '+r.os.join('').replace(/\\s+/g,' ').trim().slice(0,600));pe.setAttribute('data-ftr-t','1');}}catch(e){}});return true})()`;
 const TR_RESTORE = key => `(()=>{const s=window.__ftr;if(!s||s.key!==${JSON.stringify(key)})return;for(const r of s.rows)if(r.after)r.ns.forEach((x,k)=>{if(x.isConnected&&x.data===r.after[k])x.data=r.os[k];});document.querySelectorAll('[data-ftr-t]').forEach(e=>{e.removeAttribute('title');e.removeAttribute('data-ftr-t');});delete window.__ftr})()`;
 const trJS = (t, code) => t.view.webContents.executeJavaScriptInIsolatedWorld(1052, [{ code }]);
-const trNew = () => ({ state: 'idle', n: 0, total: 0, en: false, key: '', err: '' });
+const trNew = () => ({ state: 'idle', n: 0, total: 0, en: false, key: '', err: '', src: '', local: false });
 
 /** 번역 시작 · 원문으로 되돌리기 · 진행 중이면 멈추기 */
 async function trToggle(W, t, mode) {
@@ -3741,22 +3825,24 @@ async function trToggle(W, t, mode) {
   const s = t.tr;
   if (s.state === 'busy' || s.state === 'done') { if (mode === 'on') return; const k = s.key; t.tr = { ...trNew(), en: s.en }; trPush(); try { await trJS(t, TR_RESTORE(k)); } catch (e) {} return; }
   if (mode === 'off') return;
-  if (!trHasEngine()) { send(W, 'toast', '이 Finder 에는 번역 엔진이 들어 있지 않아요. 새 버전으로 업데이트해 주세요.'); return; }
+  const online = trOnlineOn(W);
+  if (!online && !trHasEngine()) { send(W, 'toast', '이 Finder 에는 PC 번역 엔진이 들어 있지 않아요. 설정에서 온라인 번역을 켜 주세요.'); return; }
   const key = require('crypto').randomUUID();
   t.tr = { ...trNew(), en: s.en, state: 'busy', key }; trPush();
   const alive = () => t.tr && t.tr.key === key && !t.view.webContents.isDestroyed();
   try {
-    if (!trHasModel()) { send(W, 'toast', '처음 한 번만 번역 모델(약 250MB)을 받고 있어요. 다 받으면 바로 번역해요.'); await trDownload(); if (!alive()) return; }
-    const total = await trJS(t, TR_COLLECT(key));
+    if (!online && !trHasModel()) { send(W, 'toast', '처음 한 번만 번역 모델(약 250MB)을 받고 있어요. 다 받으면 바로 번역해요.'); await trDownload(); if (!alive()) return; }
+    const total = await trJS(t, TR_COLLECT(key, online));
     if (!alive()) return;
-    if (!total) { t.tr = { ...trNew(), en: s.en }; trPush(); send(W, 'toast', '번역할 영어 글을 찾지 못했어요.'); return; }
+    if (!total) { t.tr = { ...trNew(), en: s.en }; trPush(); send(W, 'toast', online ? '번역할 외국어 글을 찾지 못했어요.' : '번역할 영어 글을 찾지 못했어요. (이 컴퓨터 안에서 번역할 때는 영어만 돼요)'); return; }
     t.tr.total = total; trPush();
-    const STEP = 12;
+    const STEP = online ? 60 : 12, info = { langs: [] };
     for (let i = 0; i < total; i += STEP) {
       const groups = await trJS(t, TR_READ(key, i, STEP));
       if (!alive() || !groups) return;
       const flat = [].concat(...groups.map(g => g.map(x => String(x || '').slice(0, 4000))));
-      const want = flat.filter(Boolean), got = want.length ? await trTranslate(want, !W.incognito) : [];
+      const want = flat.filter(Boolean), got = want.length ? await trTranslate(want, !W.incognito, info) : [];
+      if (alive()) { const nm = trLangName(info.langs); if (nm && t.tr.src !== nm) t.tr.src = nm; if (info.fell && !t.tr.local) { t.tr.local = true; send(W, 'toast', '인터넷 번역이 안 돼서 이 컴퓨터 안의 모델로 이어서 번역해요.'); } }
       if (!alive()) return;
       let p = 0; const out = groups.map(g => g.map(x => (x ? got[p++] || '' : '')));
       await trJS(t, TR_APPLY(key, i, out));
@@ -3768,7 +3854,10 @@ async function trToggle(W, t, mode) {
     try { await trJS(t, TR_RESTORE(key)); } catch (x) {}
     t.tr = { ...trNew(), en: s.en, err: String(e && e.message || e) }; trPush();
     const m = String(e && e.message || '');
-    send(W, 'toast', m === 'NOMODEL' ? '번역 모델이 아직 준비되지 않았어요. (저장소에서 "번역 모델 만들기"를 먼저 실행해야 해요)'
+    send(W, 'toast', /^ONLINE_BUSY/.test(m) ? '번역 요청이 잠깐 많았어요. 조금 뒤에 다시 해 주세요.'
+      : /^ONLINE/.test(m) ? '번역 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.'
+      : m === 'NOLOCALMODEL' ? '인터넷 번역이 안 되고, PC 번역 모델도 아직 없어요. 인터넷 연결을 확인해 주세요.'
+      : m === 'NOMODEL' ? '번역 모델이 아직 준비되지 않았어요. (저장소에서 "번역 모델 만들기"를 먼저 실행해야 해요)'
       : /^HTTP|fetch|net::/i.test(m) ? '번역 모델을 받지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.'
       : m === 'HASH' || m === 'BADZIP' ? '받은 번역 모델 파일이 올바르지 않아요. 다시 해 주세요.'
       : '번역하지 못했어요. 다시 해 주세요.');
@@ -3778,7 +3867,7 @@ async function trToggle(W, t, mode) {
 async function trOnLoaded(t) {
   if (!t.tr) t.tr = trNew();
   if (t.tr.state !== 'idle' || !isWeb(t.url)) return;
-  let en = false; try { en = !!(await trJS(t, TR_DETECT)); } catch (e) {}
+  let en = false; try { en = !!(await trJS(t, trOnlineOn(W_of(t)) ? TR_DETECT_ANY : TR_DETECT)); } catch (e) {}
   if (!t.tr || t.tr.state !== 'idle') return;
   if (en !== t.tr.en) { t.tr.en = en; trPush(); }
   if (!en || noTr(t.url)) return;
@@ -3951,7 +4040,8 @@ ipcMain.on('finder:tr', (e, d) => {
   else if (d.act === 'auto') { DB.settings.trAuto = !!d.on; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); if (d.on && t && t.tr && t.tr.en && t.tr.state === 'idle' && !noTr(t.url)) trToggle(W, t, 'on'); }
   else if (d.act === 'never' && t) trSetNever(t, !!d.on);
 });
-intHandle('tr-state', () => ({ engine: trHasEngine(), model: trModelInfo(), dl: TR.dl, auto: !!DB.settings.trAuto, never: Object.entries(DB.site).filter(([, v]) => v && v.notr).map(([h]) => h) }));
+intHandle('tr-mode', (T, m) => { DB.settings.trMode = m === 'local' ? 'local' : 'online'; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); return true; });
+intHandle('tr-state', () => ({ mode: DB.settings.trMode === 'local' ? 'local' : 'online', engine: trHasEngine(), model: trModelInfo(), dl: TR.dl, auto: !!DB.settings.trAuto, never: Object.entries(DB.site).filter(([, v]) => v && v.notr).map(([h]) => h) }));
 intHandle('tr-model-get', async () => { try { await trDownload(); return { ok: true }; } catch (e) { return { ok: false, msg: String(e && e.message || e) }; } });
 intHandle('tr-model-del', () => { trStop(); try { fs.rmSync(trModelDir(), { recursive: true, force: true }); } catch (e) {} return true; });
 intHandle('tr-never-del', (T, h) => { h = String(h || ''); if (DB.site[h]) siteSet(h, { notr: false }); trPush(); return true; });
@@ -4033,7 +4123,7 @@ ipcMain.on('finder:palette-go', (e, it) => {
    - 올리지 않는 것: 방문 기록, 비밀번호, 다운로드, 사이트 권한, 시크릿 창, fDevelop 의 이 컴퓨터 전용 CSS · 숨긴 요소
    - 끈 항목과 이 버전이 모르는 항목은 서버에 있던 것을 그대로 돌려준다 (다른 기기 것을 지우지 않게)
    - 설정에서 켜야만 동작한다 (기본은 꺼짐). */
-const SYNC_KEYS = ['search', 'newtab', 'home', 'startup', 'sleep', 'adKr', 'adCookie', 'theme', 'accent', 'gestures', 'trAuto'];
+const SYNC_KEYS = ['search', 'newtab', 'home', 'startup', 'sleep', 'adKr', 'adCookie', 'theme', 'accent', 'gestures', 'trAuto', 'trMode'];
 const SYNC_WHAT = { bm: '북마크', set: '설정 (검색 엔진, 새 탭, 테마 등)', ad: '광고 차단 예외 사이트', rl: '읽기 목록', hl: '형광펜 · 메모', fdev: 'fDevelop 스타일과 검색 단축어', tabs: '열린 탭 (다른 기기에서 이어 보기)' };
 const SYNC_TABS_KEEP = 30 * 864e5;   // 30일 동안 소식이 없는 기기의 탭 목록은 지운다
 let SYNC_REMOTE = null, SYNC_TABS_H = '';
@@ -4339,7 +4429,8 @@ ipcMain.on('finder:menu', (e, pos) => {
         : [{ label: '이 탭 화면 공유', enabled: !!(t && isWeb(t.url)) && !TG.guest, click: () => tgStart(W, t) }, { label: '화면 참여 (코드 입력)', click: () => tgOpenViewer(W) }] },
       { label: '페이지 번역', submenu: [
         { label: t && t.tr && (t.tr.state === 'done' || t.tr.state === 'busy') ? '원문 보기' : '이 페이지 한국어로 번역', enabled: !!(t && isWeb(t.url)), click: () => trToggle(W, t) },
-        { label: '영어 페이지는 항상 번역', type: 'checkbox', checked: !!DB.settings.trAuto, click: () => { DB.settings.trAuto = !DB.settings.trAuto; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); } },
+        { label: '이 컴퓨터 안에서만 번역 (영어만, 정확도 낮음)', type: 'checkbox', checked: DB.settings.trMode === 'local', click: () => { DB.settings.trMode = DB.settings.trMode === 'local' ? 'online' : 'local'; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); } },
+        { label: '외국어 페이지는 항상 번역', type: 'checkbox', checked: !!DB.settings.trAuto, click: () => { DB.settings.trAuto = !DB.settings.trAuto; DB.setT = Date.now(); saveDB(); syncSoon(); trPush(); } },
       ] },
       { label: focusOn() ? '집중 모드 (켜짐)' : '집중 모드', submenu: [{ label: focusOn() ? '남은 시간 · 끝내기' : '25분 집중하기', click: () => (focusOn() ? focusMenu(W, pos) : focusStart(25)) }, { label: '50분 집중하기', enabled: !focusOn(), click: () => focusStart(50) }, { label: '막을 사이트 고치기', click: () => openInternal(W, 'settings') }] },
       { label: '모든 사이트 어둡게', type: 'checkbox', checked: !!DB.settings.darkSites, click: () => darkToggle(!DB.settings.darkSites) },
@@ -4501,7 +4592,7 @@ ipcMain.handle('fst:install', async (e, pack, meta) => {
   } finally { fstBusy = false; }
 });
 /* ---------------- 0.7 기존 기능 강화 (boost.js): 고른 글 번역 · 탭 화면 녹화 · 단위 변환 · 보관함 검색과 태그 · 비밀번호 도구 · 다운로드 후 할 일 · 매크로 반복 ---------------- */
-const BOOST = require('./boost.js')({ intHandle, isWeb, send, wins, db: () => DB, trTranslate, trReady: () => trHasEngine() && trHasModel(), trToggle, newTab, runMacro, closeTab, dlDir, pwDec, siteKey, openLibrary: W => openInternal(W, 'library', 'search') });
+const BOOST = require('./boost.js')({ intHandle, isWeb, send, wins, db: () => DB, trTranslate, trReady: () => DB.settings.trMode !== 'local' || (trHasEngine() && trHasModel()), trToggle, newTab, runMacro, closeTab, dlDir, pwDec, siteKey, openLibrary: W => openInternal(W, 'library', 'search') });
 { const at = COMMANDS.findIndex(c => c[0] === 'capture-view'); COMMANDS.splice(at < 0 ? COMMANDS.length : at, 0, ...BOOST.COMMANDS); }
 if (process.env.PATICLE_FINDER_TEST === '1') global.__BOOST = BOOST;
 if (process.env.PATICLE_FINDER_TEST === '1') global.__PLUSTEST = () => ({ PLUS, openInternal, wins, DB, syncMerge, syncPayload, syncFix });   // 자동 시험에서만
