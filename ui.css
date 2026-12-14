@@ -452,7 +452,9 @@ body.fd-mark-top .tab.on::before{ content:""; position:absolute; left:10px; righ
 body.fd-mark-fill .tab.on{ background:color-mix(in srgb, var(--blue) 16%, var(--tab-on)); }
 
 /* fDevelop: 내 링크 단추 */
-.fdlinks{ display:flex; align-items:center; gap:2px; margin-left:4px; order:25; }
+.fdlinks{ display:flex; align-items:center; gap:2px; margin-left:4px; order:25; max-width:34vw; overflow-x:auto; scrollbar-width:none; }
+.fdlinks::-webkit-scrollbar{ display:none; }
+.fdlinks .fdlink{ flex:none; }
 .fdlink img{ width:18px; height:18px; border-radius:4px; }
 .fdlink b{ width:20px; height:20px; border-radius:6px; background:var(--grad); color:#fff; font-size:11px; display:flex; align-items:center; justify-content:center; }
 

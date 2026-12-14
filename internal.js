@@ -914,6 +914,7 @@ function fdHomeApply0(H, d, N, RL) {
       const [Y, M, D] = w.date.split('-').map(Number), t = new Date(), a = Date.UTC(Y, M - 1, D), b = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()), n = Math.round((a - b) / 86400000);
       return `<div class="fddday"><b>${n === 0 ? 'D-Day' : n > 0 ? 'D-' + n : 'D+' + -n}</b><span>${esc(w.text || '그날')}</span><small>${Y}. ${M}. ${D}.</small></div>`;
     },
+    links: w => (w.items || []).length ? `<div class="tiles">${w.items.map(l => tile(l.url, l.name, host(l.url), (d.icons || {})[host(l.url)])).join('')}</div>` : '<p class="fdempty">fDevelop 에서 사이트를 달아 주세요.</p>',
     todo: () => `<div class="fdtodo" data-fdtodo><h4 class="fdh4">할 일</h4><ul></ul><form><input maxlength="100" placeholder="할 일을 쓰고 Enter" aria-label="할 일 넣기"></form></div>`,
     note: w => `<div class="fdnote">${esc(w.text || '메모를 적어 보세요.').replace(/\n/g, '<br>')}</div>`,
   };

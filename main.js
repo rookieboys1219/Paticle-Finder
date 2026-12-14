@@ -87,7 +87,7 @@ function loadDB() {
     DB.setT = +j.setT || 0;
     if (j.site && typeof j.site === 'object') for (const [h, v] of Object.entries(j.site).slice(0, 2000)) if (v && typeof v === 'object') DB.site[h] = { zoom: +v.zoom > 0 ? +v.zoom : 0, refresh: [0, 30, 60, 300, 900].includes(+v.refresh) ? +v.refresh : 0, mute: !!v.mute, nodark: !!v.nodark, notr: !!v.notr };
     if (j.stats && typeof j.stats === 'object') DB.stats = { days: j.stats.days && typeof j.stats.days === 'object' ? j.stats.days : {}, who: j.stats.who && typeof j.stats.who === 'object' ? j.stats.who : {} };
-    if (j.nt && typeof j.nt === 'object') DB.nt = { ...DB.nt, ...j.nt, pins: Array.isArray(j.nt.pins) ? j.nt.pins.filter(p => p && typeof p.url === 'string').slice(0, 24) : [] };
+    if (j.nt && typeof j.nt === 'object') DB.nt = { ...DB.nt, ...j.nt, pins: Array.isArray(j.nt.pins) ? j.nt.pins.filter(p => p && typeof p.url === 'string').slice(0, 30) : [] };
     if (Array.isArray(j.readlist)) DB.readlist = j.readlist.filter(x => x && isWeb(x.url)).slice(0, 1000);
     if (Array.isArray(j.rlDel)) DB.rlDel = j.rlDel.slice(-500);
     if (typeof j.tour === 'string') DB.tour = j.tour.slice(0, 10);
@@ -788,7 +788,7 @@ intHandle('nt-pin-add', (T, url, title) => {
   let u = String(url || '').trim(); if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
   if (!isWeb(u) || u.length > 2000) return false;
   try { new URL(u); } catch (e) { return false; }
-  DB.nt.pins = DB.nt.pins.filter(p => p.url !== u).concat({ url: u, title: String(title || '').trim().slice(0, 40) || new URL(u).hostname.replace(/^www\./, '') }).slice(0, 24);
+  DB.nt.pins = DB.nt.pins.filter(p => p.url !== u).concat({ url: u, title: String(title || '').trim().slice(0, 40) || new URL(u).hostname.replace(/^www\./, '') }).slice(0, 30);
   saveDB(); try { fetchMissingIcon(new URL(u).origin); } catch (e) {} return true;
 });
 intHandle('nt-pin-remove', (T, url) => { DB.nt.pins = DB.nt.pins.filter(p => p.url !== url); saveDB(); return true; });
@@ -922,7 +922,7 @@ const FDEV_OMNI = ['trb', 'shield', 'pageb', 'star'];
 const FDEV_NOHIDE = new Set(['menu']);
 const FDEV_SB = ['pill', 'rounded', 'square', 'line', 'glass', 'outline', 'soft', 'gradient', 'neon', 'paper', 'minimal'];   // 검색창 디자인
 const FDEV_STK = ['star', 'heart', 'sparkle', 'flower', 'cloud', 'sun', 'moon', 'note', 'leaf', 'bolt', 'bubble', 'crown'];   // 모양 스티커   // 메뉴는 숨길 수 없다 (설정 · fDevelop 으로 돌아갈 길)
-const FDEV_WIDGETS = ['search', 'clock', 'weather', 'sites', 'readlist', 'note', 'greeting', 'logo', 'bookmarks', 'drawer', 'image', 'calendar', 'dday', 'todo'];
+const FDEV_WIDGETS = ['search', 'clock', 'weather', 'sites', 'readlist', 'note', 'greeting', 'logo', 'bookmarks', 'drawer', 'image', 'calendar', 'dday', 'todo', 'links'];
 const fdevHex = v => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null);
 const fdevEnum = (v, list, d) => (list.includes(v) ? v : d);
 const fdevNum = (v, a, b, d) => (Number.isFinite(+v) ? Math.max(a, Math.min(b, Math.round(+v))) : d);
@@ -931,10 +931,11 @@ function fdevLum(hex) { const h = fdevHex(hex); if (!h) return 1; const n = pars
 function fdevOrder(list, allowed) { const out = []; for (const x of Array.isArray(list) ? list : []) if (allowed.includes(x) && !out.includes(x)) out.push(x); for (const x of allowed) if (!out.includes(x)) out.push(x); return out; }
 /* 0.7 Aurora 2: 위젯 · 스티커 검사를 함수로 나눴다 (홈 화면 여러 장에서 같이 쓴다). lock · hide 는 레이어 패널 값 */
 function fdevCleanWidgets(list) {
-  return (Array.isArray(list) ? list : []).slice(0, 24).map(w => w && typeof w === 'object' && FDEV_WIDGETS.includes(w.type) ? {
+  return (Array.isArray(list) ? list : []).slice(0, 30).map(w => w && typeof w === 'object' && FDEV_WIDGETS.includes(w.type) ? {
     type: w.type, x: fdevNum(w.x, 0, 11, 0), y: fdevNum(w.y, 0, 40, 0), w: fdevNum(w.w, 1, 12, 4), h: fdevNum(w.h, 1, 12, 2),
     style: fdevEnum(w.style, ['card', 'glass', 'plain'], 'card'), text: fdevStr(w.text, 300), size: fdevEnum(w.size, ['s', 'm', 'l'], 'l'), align: fdevEnum(w.align, ['left', 'center'], 'center'),
     img: typeof w.img === 'string' && /^[0-9a-f]{16}\.(png|jpg|webp)$/.test(w.img) ? w.img : '', url: typeof w.url === 'string' && isWeb(w.url) && w.url.length <= 500 ? w.url : '', fit: fdevEnum(w.fit, ['cover', 'contain'], 'cover'), date: typeof w.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w.date) ? w.date : '',
+    items: (Array.isArray(w.items) ? w.items : []).slice(0, 30).map(l => l && typeof l === 'object' && typeof l.url === 'string' && isWeb(l.url) && l.url.length <= 500 ? { name: fdevStr(l.name, 20) || hostOf(l.url), url: l.url } : null).filter(Boolean),
     lock: !!w.lock, hide: !!w.hide,
   } : null).filter(Boolean);
 }
@@ -976,7 +977,7 @@ function fdevClean(x, keepId) {
   const darkColors = {}; for (const k of FDEV_COLOR_KEYS) { const v = fdevHex(dc[k]); if (v) darkColors[k] = v; }
   const tokens = fdevCleanTokens(x.tokens), refs = fdevCleanRefs(t.refs, tokens, colors), darkRefs = fdevCleanRefs(dk.refs, tokens, darkColors);
   const mo = t.motion && typeof t.motion === 'object' ? t.motion : {};
-  const links = (Array.isArray((x.toolbar || {}).links) ? x.toolbar.links : []).slice(0, 8).map(l => l && typeof l.url === 'string' && isWeb(l.url) && l.url.length <= 500 ? { name: fdevStr(l.name, 20) || hostOf(l.url), url: l.url } : null).filter(Boolean);
+  const links = (Array.isArray((x.toolbar || {}).links) ? x.toolbar.links : []).slice(0, 30).map(l => l && typeof l.url === 'string' && isWeb(l.url) && l.url.length <= 500 ? { name: fdevStr(l.name, 20) || hostOf(l.url), url: l.url } : null).filter(Boolean);
   const tb = x.toolbar && typeof x.toolbar === 'object' ? x.toolbar : {};
   const hidden = (Array.isArray(tb.hidden) ? tb.hidden : []).filter(k => (FDEV_LEFT.includes(k) || FDEV_RIGHT.includes(k) || FDEV_OMNI.includes(k)) && !FDEV_NOHIDE.has(k));
   const h = x.home && typeof x.home === 'object' ? x.home : {}, bg = h.bg && typeof h.bg === 'object' ? h.bg : {};

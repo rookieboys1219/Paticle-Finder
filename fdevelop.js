@@ -248,11 +248,11 @@
       <button type="button" class="ibtn" data-mv="1" data-id="${id}" ${i === tb[key].length - 1 ? 'disabled' : ''} title="뒤로"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
       <label class="sw2" title="보이기"><input type="checkbox" data-show="${id}" ${tb.hidden.includes(id) ? '' : 'checked'} ${P.nohide.includes(id) ? 'disabled' : ''}><i></i></label></li>`).join('')}</ul></div>`;
     const lk = tb.links || [];
-    const links = `<div class="grp"><h3>내 링크 단추 <small>${lk.length} / 8</small></h3><p class="hint">주소창 오른쪽에 자주 가는 사이트 단추를 달아요. 누르면 새 탭으로 열리고, 사이트 아이콘으로 보여요.</p>
+    const links = `<div class="grp"><h3>내 링크 단추 <small>${lk.length} / 30</small></h3><p class="hint">주소창 오른쪽에 자주 가는 사이트 단추를 달아요. 누르면 새 탭으로 열리고, 사이트 아이콘으로 보여요.</p>
       ${lk.length ? `<ul class="lklist">${lk.map((l, i) => `<li data-li="${i}"><input class="win2" data-lkname value="${esc(l.name)}" maxlength="20" placeholder="이름" aria-label="이름"><input class="win2 url" data-lkurl value="${esc(l.url)}" placeholder="https://" aria-label="주소">
         <button type="button" class="ibtn" data-lkmv="-1" ${i === 0 ? 'disabled' : ''} title="앞으로"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button><button type="button" class="ibtn" data-lkmv="1" ${i === lk.length - 1 ? 'disabled' : ''} title="뒤로"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
         <button type="button" class="ibtn" data-lkdel title="빼기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`).join('')}</ul>` : ''}
-      ${lk.length < 8 ? '<form class="lkadd" id="lkadd" autocomplete="off"><input class="win2" id="lkn" maxlength="20" placeholder="이름 (예: 네이버)"><input class="win2 url" id="lku" placeholder="주소 (예: naver.com)"><button class="btn sm" type="submit">달기</button></form>' : ''}</div>`;
+      ${lk.length < 30 ? '<form class="lkadd" id="lkadd" autocomplete="off"><input class="win2" id="lkn" maxlength="20" placeholder="이름 (예: 네이버)"><input class="win2 url" id="lku" placeholder="주소 (예: naver.com)"><button class="btn sm" type="submit">달기</button></form>' : ''}</div>`;
     $('#et-toolbar').innerHTML = links + grp('left', '주소창 왼쪽', '뒤로 · 앞으로 · 새로고침 · 홈의 순서를 바꾸거나 숨겨요.') + grp('omni', '주소창 안', '주소창 오른쪽 끝에 붙는 단추예요. 번역 · 광고 차단은 필요할 때만 나타나요.') + grp('right', '주소창 오른쪽', '메뉴는 설정과 fDevelop 으로 돌아오는 길이라 숨길 수 없어요.');
   }
   const toUrl = v => { v = String(v || '').trim(); if (!v) return ''; if (!/^https?:\/\//i.test(v)) v = 'https://' + v; try { const u = new URL(v); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : ''; } catch (e) { return ''; } };
@@ -260,7 +260,7 @@
     if (e.target.id !== 'lkadd') return; e.preventDefault();
     const u = toUrl($('#lku').value); if (!u) { toast('주소를 확인해 주세요.'); return; }
     const n = $('#lkn').value.trim() || new URL(u).hostname.replace(/^www\./, '');
-    change(d => { d.toolbar.links = (d.toolbar.links || []).concat({ name: n.slice(0, 20), url: u }).slice(0, 8); }); drawToolbar(); drawPreview();
+    change(d => { d.toolbar.links = (d.toolbar.links || []).concat({ name: n.slice(0, 20), url: u }).slice(0, 30); }); drawToolbar(); drawPreview();
   });
   $('#et-toolbar').addEventListener('change', e => {
     const li = e.target.closest('[data-li]'); if (!li) return; const i = +li.dataset.li;
@@ -288,6 +288,7 @@
     logo: ['로고', '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M10 15V9h3a2 2 0 0 1 0 4h-3"/>'], sites: ['바로가기', '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>'],
     bookmarks: ['북마크', '<path d="M12 3l2.6 5.9 6.4.6-4.8 4.3 1.4 6.2L12 16.9 6.4 20l1.4-6.2L3 9.5l6.4-.6L12 3z"/>'], readlist: ['읽기 목록', '<path d="M4 5a2 2 0 0 1 2-2h12v18l-6-4-6 4z"/>'],
     calendar: ['달력', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'], dday: ['D-day', '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'],
+    links: ['외부 사이트', '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'],
     todo: ['할 일', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>'],
     drawer: ['탭 서랍', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 12h18M10 15h4"/>'], image: ['내 이미지', '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'], note: ['메모', '<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>'],
   };
@@ -316,11 +317,11 @@
   const STK_NAME = { star: '별', heart: '하트', sparkle: '반짝', flower: '꽃', cloud: '구름', sun: '해', moon: '달', note: '음표', leaf: '잎', bolt: '번개', bubble: '말풍선', crown: '왕관' };
   const textOn = hx => { const n = parseInt(String(hx).slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255 > 0.6 ? '#1f2330' : '#ffffff'; };
   let STSEL = -1, stColor = '#f59e0b';
-  const H0 = { search: 2, clock: 3, weather: 3, greeting: 2, logo: 2, sites: 4, bookmarks: 4, readlist: 5, drawer: 5, note: 3, image: 4, calendar: 5, dday: 3, todo: 5 };
+  const H0 = { search: 2, clock: 3, weather: 3, greeting: 2, logo: 2, sites: 4, bookmarks: 4, readlist: 5, drawer: 5, note: 3, image: 4, calendar: 5, dday: 3, todo: 5, links: 4 };
   const W0 = { s: 4, m: 6, l: 12 };
   const bottom = ws => ws.reduce((m, w) => Math.max(m, w.y + w.h), 0);
   function placeStack(ws) { let x = 0, y = 0, rowH = 0; for (const w of ws) { const ww = W0[w.size] || 12, hh = H0[w.type] || 3; if (x + ww > 12) { x = 0; y += rowH; rowH = 0; } w.x = x; w.y = y; w.w = ww; w.h = hh; x += ww; rowH = Math.max(rowH, hh); if (x >= 12) { x = 0; y += rowH; rowH = 0; } } }
-  const newW = t => { const w = { type: t, size: ['clock', 'weather', 'note', 'image', 'calendar', 'todo'].includes(t) ? 'm' : t === 'dday' ? 's' : 'l', style: t === 'image' || t === 'search' ? 'plain' : 'card', text: '', align: 'center', img: '', url: '', fit: 'cover', date: '', x: 0, y: bottom(D.home.widgets), w: 6, h: H0[t] || 3 }; w.w = W0[w.size]; return w; };
+  const newW = t => { const w = { type: t, size: ['clock', 'weather', 'note', 'image', 'calendar', 'todo'].includes(t) ? 'm' : t === 'dday' ? 's' : 'l', style: t === 'image' || t === 'search' ? 'plain' : 'card', text: '', align: 'center', img: '', url: '', items: [], fit: 'cover', date: '', x: 0, y: bottom(D.home.widgets), w: 6, h: H0[t] || 3 }; w.w = W0[w.size]; return w; };
   function drawHome() {
     const h = D.home, b = h.bg;
     const wrow = (w, i) => `<li data-wi="${i}"><div class="wtop"><span class="ti">${wic(w.type)}</span><b>${WG[w.type][0]}</b><span class="grow"></span>
@@ -329,6 +330,7 @@
         <button type="button" class="ibtn" data-wdel title="빼기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="wopts">${seg('size', w.size, [['s', '좁게'], ['m', '절반'], ['l', '넓게']])}${seg('style', w.style, [['card', '카드'], ['glass', '반투명'], ['plain', '배경 없이']])}${seg('align', w.align || 'center', [['center', '가운데'], ['left', '왼쪽']])}</div>
       ${w.type === 'dday' ? `<div class="wdday"><input class="win" type="date" data-wdate value="${esc(w.date || '')}" aria-label="날짜"><div class="ddq">${[['다음 설날', 'lunar'], ['크리스마스', '12-25'], ['새해', '01-01'], ['100일 뒤', '+100']].map(([n, v]) => `<button type="button" class="chip" data-ddq="${v}">${n}</button>`).join('')}</div></div>` : ''}
+      ${w.type === 'links' ? `<div class="wlk"><p class="hint">새 탭에 보일 사이트예요. 이 칸은 ${(w.items || []).length} / 30개예요. 칸을 더 만들고 싶으면 위젯을 또 넣으세요.</p>${(w.items || []).length ? `<ul class="lklist">${w.items.map((l, k) => `<li data-lk="${k}"><span class="grow"><b>${esc(l.name)}</b> <small>${esc(l.url)}</small></span><button type="button" class="ibtn" data-wlkdel="${k}" title="빼기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`).join('')}</ul>` : ''}${(w.items || []).length < 30 ? '<form class="lkadd wlkadd" autocomplete="off"><input class="win2" data-wlkn maxlength="20" placeholder="이름 (예: 네이버)"><input class="win2 url" data-wlku placeholder="주소 (예: naver.com)"><button class="btn sm" type="submit">달기</button></form>' : ''}</div>` : ''}
       ${w.type === 'todo' ? '<p class="hint">할 일은 새 탭에서 바로 쓰고 지워요. 이 컴퓨터에만 저장돼요.</p>' : ''}
       ${['note', 'greeting', 'logo', 'image', 'dday'].includes(w.type) ? `<input class="win" data-wtext maxlength="300" value="${esc(w.text)}" placeholder="${w.type === 'dday' ? '무슨 날인가요? (예: 시험)' : w.type === 'note' ? '메모 내용' : w.type === 'greeting' ? '이름 (예: 민수)' : w.type === 'image' ? '사진 위 글 (비워도 돼요)' : '로고 옆 글 (비우면 Paticle Finder)'}">` : ''}
       ${w.type === 'image' ? `<div class="wimg">${w.img ? `<img data-wthumb="${esc(w.img)}" alt="">` : '<span class="hint">사진을 골라 주세요.</span>'}<button type="button" class="btn sm" data-wpick>${w.img ? '다른 사진' : '사진 고르기'}</button>${seg('fit', w.fit || 'cover', [['cover', '꽉 채우기'], ['contain', '다 보이게']])}</div>
@@ -358,7 +360,7 @@
         <div class="two2"><div><h4>크기</h4>${seg('sb-size', h.searchbox.size, [['s', '작게'], ['m', '보통'], ['l', '크게']])}</div><div></div></div>
         <div class="two2"><div><h4>보이기</h4><label class="sw2 lbl"><input type="checkbox" id="sbshadow" ${h.searchbox.shadow ? 'checked' : ''}><i></i><span>그림자</span></label><label class="sw2 lbl"><input type="checkbox" id="sbicon" ${h.searchbox.icon ? 'checked' : ''}><i></i><span>돋보기 아이콘</span></label></div>
           <div><h4>안내 문구</h4><input class="win2 wide" id="sbph" maxlength="40" value="${esc(h.searchbox.ph)}" placeholder="비우면 '검색 또는 주소 입력'"></div></div></div>
-      <div class="grp"><h3>위젯 <small>${h.widgets.length} / 24</small><span class="grow"></span>${seg('lay', h.layout === 'free' ? 'free' : 'stack', [['stack', '차례대로'], ['free', '자유 배치']])}</h3>
+      <div class="grp"><h3>위젯 <small>${h.widgets.length} / 30</small><span class="grow"></span>${seg('lay', h.layout === 'free' ? 'free' : 'stack', [['stack', '차례대로'], ['free', '자유 배치']])}</h3>
         ${h.layout === 'free' && h.widgets.length ? '<p class="hint">위젯을 끌어서 옮기고, 오른쪽 아래 모서리를 끌어 크기를 바꿔요. 칸에 딱 맞게 붙어요.</p><div class="board" id="board"></div>' : ''}
         ${h.widgets.length ? `<ul class="wlist">${h.widgets.map(wrow).join('')}</ul>` : '<p class="hint">위젯을 하나도 넣지 않으면 원래 새 탭 화면을 그대로 써요. 아래에서 넣거나 틀을 골라 보세요.</p>'}
         <h4 class="addh">넣기</h4><div class="wadd">${Object.keys(WG).map(t => `<button type="button" data-wadd="${t}">${wic(t)}<span>${WG[t][0]}</span></button>`).join('')}</div>
@@ -395,7 +397,7 @@
       const name = dq.textContent.replace('다음 ', '').replace(' 뒤', '');
       change(d => { d.home.widgets[i].date = dt; if (!d.home.widgets[i].text) d.home.widgets[i].text = name; }); drawHome(); return;
     }
-    const add = e.target.closest('[data-wadd]'); if (add) { if (D.home.widgets.length >= 24) { toast('위젯은 24개까지 넣을 수 있어요.'); return; } change(d => { d.home.widgets.push(newW(add.dataset.wadd)); }); drawHome(); return; }
+    const add = e.target.closest('[data-wadd]'); if (add) { if (D.home.widgets.length >= 30) { toast('위젯은 30개까지 넣을 수 있어요.'); return; } change(d => { d.home.widgets.push(newW(add.dataset.wadd)); }); drawHome(); return; }
     const tp = e.target.closest('[data-wtpl]'); if (tp) { if (D.home.widgets.length && !confirm('지금 위젯을 빼고 이 틀로 바꿀까요?')) return; change(d => { d.home.widgets = HOME_TPL[+tp.dataset.wtpl][1].map(w => ({ ...newW(w.type), ...w })); }); drawHome(); return; }
     if (e.target.id === 'wclear') { change(d => { d.home.widgets = []; }); drawHome(); return; }
     if (e.target.id === 'bgpick') { const r = await call('fdev-bg-pick'); if (!r) return; if (r.err) { toast(r.err); return; } change(d => { d.home.bg.img = r.name; }); drawHome(); }
@@ -410,6 +412,17 @@
     else if (t.id === 'sbph') { change(d => { d.home.searchbox.ph = t.value.slice(0, 40); }, t.dataset.moving === '1'); t.dataset.moving = '1'; }
     else if (t.dataset.wurl !== undefined) { /* 주소는 칸을 떠날 때 검사 */ }
     else if (t.dataset.wtext !== undefined) { const i = +t.closest('[data-wi]').dataset.wi; change(d => { d.home.widgets[i].text = t.value; }, t.dataset.moving === '1'); t.dataset.moving = '1'; }
+  });
+  $('#et-home').addEventListener('submit', e => {
+    const f = e.target.closest('.wlkadd'); if (!f) return; e.preventDefault();
+    const i = +f.closest('[data-wi]').dataset.wi, n = f.querySelector('[data-wlkn]').value.trim(), u = toUrl(f.querySelector('[data-wlku]').value);
+    if (!u) { toast('주소를 확인해 주세요.'); return; }
+    change(d => { const w = d.home.widgets[i]; w.items = (w.items || []).concat({ name: (n || new URL(u).hostname.replace(/^www\./, '')).slice(0, 20), url: u }).slice(0, 30); }); drawHome(); drawPreview();
+  });
+  $('#et-home').addEventListener('click', e => {
+    const b = e.target.closest('[data-wlkdel]'); if (!b) return;
+    const i = +b.closest('[data-wi]').dataset.wi, k = +b.dataset.wlkdel;
+    change(d => { d.home.widgets[i].items.splice(k, 1); }); drawHome(); drawPreview();
   });
   $('#et-home').addEventListener('change', e => {
     const t = e.target;
