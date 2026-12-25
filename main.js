@@ -1779,7 +1779,7 @@ function moveTabToNewWindow(W, id, pt) {
   const bounds = { width: b.width, height: b.height, x: pt ? Math.round(pt.x - 120) : b.x + 40, y: pt ? Math.round(pt.y - 20) : b.y + 40 };
   const t = W.tabs.get(id);
   if (W.incognito) {   // 시크릿 창: 같은 시크릿 저장 공간을 쓰는 새 창을 만들 수 없어서 주소만 새 시크릿 창으로 연다
-    createWindow({ incognito: true, url: t.lazy || t.url, bounds }); closeTab(W, id); return;
+    SECRET.open(W, { url: t.lazy || t.url, bounds }); closeTab(W, id); return;
   }
   detachTab(W, id);
   createWindow({ adopt: t, bounds, space: W.space });
@@ -2069,9 +2069,11 @@ ipcMain.on('finder:sel', (e, d) => {
   else if (act === 'clear') selClear(W);
   else if (act === 'menu') selMenu(W, { x: d.x, y: (+d.y || 0) + vtOff(W, e) });
 });
+const { tabShareText } = require('./tab-share-text');
 function tabMenu(W, id, pos) {
   const t = W.tabs.get(id); if (!t) return;
   const i = W.order.indexOf(id), wc = t.view.webContents;
+  const shareText = W.incognito ? '' : tabShareText(t);
   const right = W.order.slice(i + 1).filter(x => !W.tabs.get(x).pinned);
   const others = W.order.filter(x => x !== id && !W.tabs.get(x).pinned);
   Menu.buildFromTemplate([
@@ -2080,6 +2082,11 @@ function tabMenu(W, id, pos) {
     { label: '오른쪽에 새 탭', click: () => newTab(W, newTabUrl(), true, id) },
     { label: '새로고침', click: () => { if (t.lazy) activateTab(W, id); else wc.reload(); } },
     { label: '탭 복제', enabled: isWeb(t.lazy || t.url), click: () => duplicateTab(W, id) },
+    { label: '제목과 링크 복사', enabled: !!shareText, click: async () => {
+      if (!shareText || W.incognito || W.win.isDestroyed() || W.tabs.get(id) !== t || tabShareText(t) !== shareText) return;
+      try { await clipboard.writeText(shareText); send(W, 'toast', '제목과 링크를 복사했어요.'); }
+      catch { send(W, 'toast', '클립보드에 복사하지 못했어요.'); }
+    } },
     ...(W.incognito ? [] : [PLUS.sendTabsMenu(W, W.order.slice(), '이 창의 탭 모두 다른 기기로')]),
     ...(t.pinned ? [] : [
       { label: '새 그룹에 추가', click: () => groupNew(W, [id]) },
@@ -2251,7 +2258,7 @@ function onKey(W, e, input, t) {
   else if (c && !input.shift && k === 't') newTab(W, newTabUrl(), true);
   else if (c && input.shift && k === 't') reopenTab(W);
   else if (c && !input.shift && k === 'd') { if (cur) toggleBookmark(W, cur); }
-  else if (c && input.shift && k === 'n') createWindow({ incognito: true, url: NEWTAB });
+  else if (c && input.shift && k === 'n') SECRET.open(W, { url: NEWTAB });
   else if (c && !input.shift && k === 'n') createWindow({ url: newTabUrl() });
   else if (c && k === 'w') { if (cur) closeTab(W, cur.id); }
   else if (c && !input.shift && k === 'j') send(W, 'dl-open');
@@ -3889,7 +3896,7 @@ function openPalette(W, mode) { W.ui.webContents.focus(); send(W, 'palette', { m
 const COMMANDS = [
   ['new-tab', '새 탭', 'Ctrl+T', W => newTab(W, newTabUrl(), true)],
   ['new-window', '새 창', 'Ctrl+N', () => createWindow({ url: newTabUrl() })],
-  ['incognito', '새 시크릿 창', 'Ctrl+Shift+N', () => createWindow({ incognito: true, url: NEWTAB })],
+  ['incognito', '새 시크릿 창', 'Ctrl+Shift+N', W => SECRET.open(W, { url: NEWTAB })],
   ['reopen', '닫은 탭 다시 열기', 'Ctrl+Shift+T', W => reopenTab(W)],
   ['bookmark', '이 페이지 북마크하기 / 빼기', 'Ctrl+D', (W, t) => t && toggleBookmark(W, t)],
   ['duplicate', '탭 복제', '', (W, t) => t && duplicateTab(W, t.id)],
@@ -4402,7 +4409,7 @@ ipcMain.on('finder:menu', (e, pos) => {
   Menu.buildFromTemplate([
     { label: '새 탭', accelerator: 'CmdOrCtrl+T', click: () => newTab(W, newTabUrl(), true) },
     { label: '새 창', accelerator: 'CmdOrCtrl+N', click: () => createWindow({ space: W.space }) },
-    { label: '새 시크릿 창', accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow({ incognito: true }) },
+    { label: '새 시크릿 창', accelerator: 'CmdOrCtrl+Shift+N', click: () => SECRET.open(W) },
     { label: '닫은 탭 다시 열기', accelerator: 'CmdOrCtrl+Shift+T', enabled: W.closed.length > 0, click: () => reopenTab(W) },
     { type: 'separator' },
     { label: '북마크', submenu: mark.concat(DB.bookmarks.length ? DB.bookmarks.slice(0, 40).map(b => ({ label: short(b.title || b.url), click: () => newTab(W, b.url, true) })) : [{ label: '북마크가 없어요', enabled: false }])
@@ -4527,7 +4534,7 @@ ipcMain.on('finder:overlay', (e, on) => {
   W.overlay = !!on;
   W.layout();
 });
-ipcMain.on('finder:new-window', (e, incognito) => createWindow({ incognito: !!incognito }));
+ipcMain.on('finder:new-window', (e, incognito) => (incognito ? SECRET.open(winOf(e)) : createWindow({})));
 ipcMain.on('finder:devtools', e => { const W = winOf(e), t = tabOf(W); if (t) t.view.webContents.toggleDevTools(); });
 ipcMain.on('finder:print', e => { const W = winOf(e), t = tabOf(W); if (t) t.view.webContents.print(); });
 ipcMain.on('finder:open-downloads', () => shell.openPath(app.getPath('downloads')));
@@ -4549,6 +4556,10 @@ ipcMain.handle('finder:info', e => { const W = winOf(e); return { version: app.g
 // 회의 받아쓰기: 엔진은 설치 파일 안(local-stt), 모델은 처음 쓸 때 Release "stt-model-1" 에서 받는다. 본체는 stt.js
 const STT = require('./stt.js')({ PARTITION });
 const PCHAT = require('./personchat.js')({ wins, PARTITION, setupSession, newTab, darkNow, createWindow, stt: STT });
+// 시크릿 창은 SECRET.open 으로만 연다. createWindow 에 incognito 를 바로 넘기면 비밀번호를 거치지 않는다 (check-secret-lock.js 가 살핀다)
+const SECRET = require('./secret-lock.js').createSecret({ createWindow, send, errLog });
+intHandle('secret-state', () => SECRET.info());
+intHandle('secret-pw', T => { SECRET.settings(T.W); return true; });
 
 /* ---------------- fDevelop 검사 도구 (0.7 Aurora 2) ----------------
    웹 페이지 옆 칸에 finder://inspect/ 를 띄워 반응형 · 접근성 · 디자인 · 성능 · 네트워크 · 콘솔 · 측정을 본다. 본체는 devkit.js */

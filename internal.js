@@ -107,6 +107,9 @@ async function settingsPage() {
   <h2>비밀번호</h2>
   <div class="card" id="pwcard"><div class="row"><span class="tx"><small>불러오는 중…</small></span></div></div>
 
+  <h2>시크릿 창 비밀번호</h2>
+  <div class="card" id="secretcard"><div class="row"><span class="tx"><small>불러오는 중…</small></span></div></div>
+
   <h2>사이트 권한</h2>
   <div class="card" id="permcard"><div class="row"><span class="tx"><small>불러오는 중…</small></span></div></div>
 
@@ -130,7 +133,7 @@ async function settingsPage() {
 
   const set = (k, v) => call('set', k, v).then(() => toast('저장했어요.'));
   V.querySelectorAll('input[name=newtab]').forEach(r => r.addEventListener('change', () => set('newtab', r.value)));
-  drawPasswords(); drawPerms(); drawSync(); drawConv(); drawPrivacy(); drawB3(); drawTrSet();
+  drawPasswords(); drawSecret(); drawPerms(); drawSync(); drawConv(); drawPrivacy(); drawB3(); drawTrSet();
   V.querySelectorAll('input[name=startup]').forEach(r => r.addEventListener('change', () => set('startup', r.value)));
   V.querySelectorAll('input[name=theme]').forEach(r => r.addEventListener('change', () => set('theme', r.value)));
   V.querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', () => { V.querySelectorAll('[data-acc]').forEach(x => x.classList.toggle('on', x === b)); set('accent', b.dataset.acc); }));
@@ -166,6 +169,13 @@ async function settingsPage() {
     $('#errsend').addEventListener('click', async e => { e.target.disabled = true; const r = await call('plus-err-send').catch(() => ({ ok: false })); e.target.disabled = false; toast(r.ok ? '오류 기록을 Paticle 에 보냈어요. 고맙습니다.' : (r.msg || '보내지 못했어요. Paticle 에 로그인했는지 확인해 주세요.')); }); }
 }
 
+async function drawSecret() {
+  const c = $('#secretcard'); if (!c) return;
+  const d = await call('secret-state');
+  c.innerHTML = `<div class="row"><span class="tx"><b>${d.state === 'set' ? '비밀번호로 잠겨 있어요' : d.state === 'none' ? '아직 비밀번호가 없어요' : '비밀번호 잠금 파일을 읽지 못했어요'}</b><small>${d.state === 'none' ? '시크릿 창을 처음 열 때 만들어요. 여기서 먼저 만들어도 돼요.' : d.state === 'set' ? '일반 창에서 시크릿 창을 열 때마다 물어봐요. 열어 둔 시크릿 창은 닫을 때까지 다시 묻지 않으니, 자리를 비울 때는 닫아 주세요.' : '확인할 수 없어서 시크릿 창을 열지 않아요. 자세한 방법은 옆 단추를 눌러 보세요.'}
+    시크릿 창을 여는 것만 막고, PC나 파일을 암호화하지는 않아요.${d.state === 'set' && !d.sealed ? ' 이 PC의 안전한 저장소를 쓸 수 없어서, 비밀번호를 바꿔 만든 해시만 파일에 두었어요.' : ''}</small></span><button class="btn" id="secretpw">${d.state === 'set' ? '바꾸기' : d.state === 'none' ? '만들기' : '자세히'}</button></div>`;
+  $('#secretpw').addEventListener('click', () => { call('secret-pw'); addEventListener('focus', drawSecret, { once: true }); });
+}
 async function drawPasswords() {
   const c = $('#pwcard'); if (!c) return;
   const d = await call('passwords');
