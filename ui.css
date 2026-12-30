@@ -490,3 +490,4 @@ body:not(.fdev) .tab.on{background:color-mix(in srgb,var(--tab-on) 90%,#9270ed);
 /* 여러 탭 고르기: 고른 탭은 강조색 테두리와 옅은 배경 */
 .tab.sel{ background:var(--tab-on); color:var(--ink); box-shadow:0 0 0 2px var(--blue) inset; }
 .tab.sel::after{ content:''; position:absolute; right:6px; top:6px; width:8px; height:8px; border-radius:50%; background:var(--blue); }
+@media (max-width:620px){ #extb{ display:none; } }

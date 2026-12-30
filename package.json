@@ -1,7 +1,7 @@
 {
   "name": "paticle-finder",
   "productName": "Paticle Finder",
-  "version": "0.8.6",
+  "version": "0.8.7",
   "description": "Paticle 전용 브라우저 - 모든 사이트를 Paticle 과 함께",
   "main": "main.js",
   "author": "Breaks Ideas Corp.",
@@ -78,7 +78,16 @@
       "secret-lock-page.js",
       "secret-lock-preload.js",
       "secret-lock.html",
-      "secret-lock.css"
+      "secret-lock.css",
+      "ext.js",
+      "ext-preload.js",
+      "ext-ui.js",
+      "extensions.html",
+      "ext-paticle/**/*",
+      "safe.js",
+      "safe-ui.js",
+      "safe.html",
+      "live-dock.js"
     ],
     "directories": {
       "output": "dist",

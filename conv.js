@@ -319,7 +319,7 @@ while ($true) {
       fs.writeFileSync(p, Buffer.from(bytes));
       ctx.markFromWeb(p, ctx.PATICLE + '/convert.html', null);
       const d = { id: Date.now() * 10 + 7, name: path.basename(p), url: ctx.PATICLE + '/convert.html', path: p, total: bytes.length, received: bytes.length, state: 'completed', paused: false, ts: Date.now(), incog: false };
-      DB().downloads.unshift(d); ctx.dlSave(); ctx.dlBroadcast();
+      DB().downloads.unshift(d); ctx.dlSave(); ctx.dlBroadcast(); if (ctx.guard) ctx.guard(d).catch(e => ctx.errLog('conv safe', e));
       for (const W of ctx.wins.values()) ctx.send(W, 'toast', '내 기기에서 받은 파일: ' + d.name);
       notify('스마트 컨버전', '파일을 받았어요: ' + d.name);
       return true;

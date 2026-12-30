@@ -96,7 +96,7 @@ function drawBar() {
   $('recchip').hidden = !(t && t.rec); if (t && t.rec) $('recn').textContent = `동작 기록 중 · ${t.recN || 0}개`;
   const rd = $('reader'); rd.hidden = !(t && (t.reader || (/^https?:/.test(t.url || '') && !/^https:\/\/(www\.)?paticle\.com\//.test(t.url || ''))));
   rd.classList.toggle('on', !!(t && t.reader)); rd.setAttribute('aria-pressed', t && t.reader ? 'true' : 'false');
-  $('side').classList.toggle('on', !!S.side); $('side').setAttribute('aria-pressed', S.side ? 'true' : 'false'); $('side').hidden = !!S.incognito;
+  $('side').classList.toggle('on', !!S.side); $('side').setAttribute('aria-pressed', S.side ? 'true' : 'false'); $('side').hidden = !!S.incognito; $('extb').hidden = !!S.incognito;
   const sh = $('shield'), web = !!(t && /^https?:/.test(t.url || '')) && !/^https:\/\/(www\.)?paticle\.com\//.test(t.url || '');
   sh.hidden = !web || !t.shield || t.shield === 'none';
   if (!sh.hidden) {
@@ -210,6 +210,7 @@ $('strip').addEventListener('dblclick', e => { if (e.target.classList.contains('
 
 /* ---------- 주소 줄 ---------- */
 $('back').addEventListener('click', () => F.send('back'));
+$('extb').addEventListener('click', () => { const r = $('extb').getBoundingClientRect(); F.send('ext-menu', { x: r.left - 120, y: r.bottom + 4 }); });
 $('fwd').addEventListener('click', () => F.send('forward'));
 $('reload').addEventListener('click', e => { const t = cur(); if (t && t.loading) F.send('stop'); else F.send('reload', e.shiftKey); });
 $('home').addEventListener('click', () => F.send('home'));
@@ -366,6 +367,12 @@ function dlStatus(d) {
     const left = d.speed > 0 && d.total ? Math.round((d.total - d.received) / d.speed) : -1;
     const eta = left < 0 ? '' : left < 60 ? ` · ${left}초 남음` : left < 3600 ? ` · ${Math.round(left / 60)}분 남음` : ` · ${(left / 3600).toFixed(1)}시간 남음`;
     return (d.paused ? '일시 중지 · ' : '') + (d.total ? `${fmtSize(d.received) || '0 B'} / ${fmtSize(d.total)} · ${pct}%` : fmtSize(d.received) || '시작하는 중…') + (!d.paused && d.speed > 0 ? ` · ${fmtSize(d.speed)}/초${eta}` : '');
+  }
+  if (d.state === 'completed' && d.safe) {
+    if (d.missing) { if (d.safe === 'danger') return '백신이 치운 위험한 파일이에요'; }
+    else if (d.safe === 'checking') return '안전한지 확인하는 중…';
+    else if (d.safe === 'danger') return '위험해서 잠갔어요. 누르면 이유가 나와요';
+    else if (d.safe === 'ask') return '확실하지 않아 잠가 뒀어요. 누르면 이유가 나와요';
   }
   if (d.state === 'completed') return d.missing ? '파일이 삭제되었거나 옮겨졌어요' : '완료 · ' + (fmtSize(d.total || d.received) || '');
   if (d.state === 'cancelled') return '취소됨';

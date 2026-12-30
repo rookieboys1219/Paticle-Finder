@@ -142,7 +142,7 @@ function cleanSettings(x) {
 function saveDB(now) {
   clearTimeout(saveT);
   const go = () => {
-    try { writeAtomic(DATA_FILE(), JSON.stringify({ ...DB, icons: undefined, downloads: DB.downloads.filter(d => !d.incog).slice(0, 100) })); } catch (e) { errLog('saveDB', e); }
+    try { writeAtomic(DATA_FILE(), JSON.stringify({ ...DB, icons: undefined, downloads: DB.downloads.filter(d => !d.incog).slice(0, 100).map(({ _t, _r, speed, ...d }) => d) })); } catch (e) { errLog('saveDB', e); }
     if (iconsDirty) { iconsDirty = false; try { writeAtomic(ICON_FILE(), JSON.stringify(DB.icons)); } catch (e) { errLog('saveIcons', e); } }
   };
   if (now) go(); else saveT = setTimeout(go, 800);
@@ -375,11 +375,12 @@ let dlSeq = 0, dlT = 0;
 const DL_LIVE = new Map();
 function dlList(W) {
   return DB.downloads.filter(d => W.incognito || !d.incog).slice(0, 60).map(d => ({
-    id: d.id, name: d.name, url: d.url, total: d.total, received: d.received, state: d.state, paused: !!d.paused, ts: d.ts, speed: d.state === 'progressing' ? d.speed || 0 : 0,
+    id: d.id, name: d.name, url: d.url, total: d.total, received: d.received, state: d.state, paused: !!d.paused, ts: d.ts, safe: d.safe ? d.safe.state : '', speed: d.state === 'progressing' ? d.speed || 0 : 0,
     missing: d.state === 'completed' && !fs.existsSync(d.path || ''),
   }));
 }
-function dlSave() { DB.downloads = DB.downloads.slice(0, 100).map(({ _t, _r, speed, ...x }) => x); saveDB(); }
+/* 기록을 새로 베끼면 Save Computer 가 들고 있던 기록이 목록에서 떨어져 검사 결과가 사라진다. 그대로 두고 오래된 것만 뺀다 */
+function dlSave() { if (DB.downloads.length > 100) DB.downloads = DB.downloads.filter((d, i) => i < 100 || DL_LIVE.has(d.id)); saveDB(); }
 /** 종류별 폴더: 다운로드 폴더 안에 그림·영상·음악·문서·압축 파일·설치 파일 폴더를 만들어 나눠 담는다 */
 const DL_KINDS = [['그림', /\.(png|jpe?g|gif|webp|bmp|svg|heic|avif|ico)$/i, /^image\//], ['영상', /\.(mp4|mkv|mov|avi|webm|wmv|m4v)$/i, /^video\//], ['음악', /\.(mp3|wav|flac|m4a|aac|ogg|wma)$/i, /^audio\//],
   ['문서', /\.(pdf|docx?|xlsx?|pptx?|hwpx?|txt|csv|rtf|odt|ods|odp|md)$/i, /pdf|msword|officedocument|text\//], ['압축 파일', /\.(zip|rar|7z|tar|gz|bz2|xz|egg|alz)$/i, /zip|compressed|x-7z|x-rar|x-tar/], ['설치 파일', /\.(exe|msi|msix|appx|dmg|apk|bat|cmd)$/i, /x-msdownload|x-msi|android/]];
@@ -403,13 +404,14 @@ function uniquePath(dir, name) {
   name = String(name || 'download').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 180) || 'download';
   const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
   let p = path.join(dir, name), n = 1;
-  while (fs.existsSync(p) || DB.downloads.some(d => d.state === 'progressing' && d.path === p)) p = path.join(dir, `${base} (${n++})${ext}`);
+  while (fs.existsSync(p) || fs.existsSync(p + '.locked') || DB.downloads.some(d => d.state === 'progressing' && d.path === p)) p = path.join(dir, `${base} (${n++})${ext}`);
   return p;
 }
 function dlAction(W, id, act) {
   const i = DB.downloads.findIndex(d => d.id === id); if (i < 0) return;
   const d = DB.downloads[i], item = DL_LIVE.get(id);
   if (act === 'open' && d.state === 'completed' && fs.existsSync(d.path)) {
+    if (SAFE.locked(d)) { SAFE.ask(W, d).catch(e => errLog('safe ask', e)); return; }
     // 0.7.4: 실행되는 파일은 열기 전에 한 번 더 묻는다
     if (dlRisky(d.path)) {
       const WW = W || [...wins.values()][0];
@@ -574,6 +576,7 @@ const SIDE_PANELS = { home: ['Paticle 홈', ''], messenger: ['메신저', 'messe
 function sideUrl(panel) { const wp = webPanelOf(panel); if (wp) return wp.url; const p = SIDE_PANELS[panel] ? SIDE_PANELS[panel][1] : ''; return 'https://paticle.com/' + (p ? '?panel=' + p : ''); }
 function openSide(W, panel) {
   if (W.incognito) { send(W, 'toast', '시크릿 창에서는 Paticle 사이드바를 쓸 수 없어요.'); return; }
+  EXT.restore(W);   // 확장 프로그램이 쓰던 옆 칸을 돌려받는다
   panel = SIDE_PANELS[panel] || webPanelOf(panel) ? panel : 'home';
   if (!W.side) {
     const view = new WebContentsView({ webPreferences: { partition: W.partition, contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, safeDialogs: true } });
@@ -596,7 +599,7 @@ function openSide(W, panel) {
   }
   W.side.open = true; W.layout(); sendTabs(W);
 }
-function closeSide(W) { if (W.side) { W.side.open = false; W.layout(); sendTabs(W); } }
+function closeSide(W) { if (W.ext && W.side === W.ext) { W.ext.open = false; W.layout(); W.side = W.sideOwn || null; W.sideOwn = null; sendTabs(W); return; } if (W.side) { W.side.open = false; W.layout(); sendTabs(W); } }
 function sideMenu(W, pos) {
   const open = W.side && W.side.open;
   if (!open) { openSide(W, (W.side && W.side.panel) || 'home'); return; }
@@ -610,9 +613,9 @@ function sideMenu(W, pos) {
 }
 
 /* ---------------- Finder 안쪽 화면: finder://settings · history · bookmarks ---------------- */
-const INTERNAL = { together: 'together.html', capture: 'capture.html', settings: 'settings.html', history: 'library.html', bookmarks: 'library.html', library: 'library.html', fdevelop: 'fdevelop.html', newtab: 'newtab.html', tasks: 'tasks.html', tools: 'tools.html', inspect: 'inspect.html' };
-const INTERNAL_ASSETS = { '/theme-flight.jpg': 'theme-flight.jpg', '/theme-blue.jpg': 'theme-blue.jpg', '/theme-hill.jpg': 'theme-hill.jpg', '/theme-alpine.jpg': 'theme-alpine.jpg', '/theme-dunes.jpg': 'theme-dunes.jpg', '/theme-cove.jpg': 'theme-cove.jpg', '/fdevelop-pro.js': 'fdevelop-pro.js', '/boost-ui.js': 'boost-ui.js', '/boost.css': 'boost.css', '/libclips.js': 'libclips.js', '/inspect.js': 'inspect.js', '/inspect.css': 'inspect.css', '/fdevelop.js': 'fdevelop.js', '/fdevelop.css': 'fdevelop.css', '/fdevelop-logo.png': 'fdevelop-logo.png', '/fdevelop-icon.png': 'fdevelop-icon.png', '/together.js': 'together.js', '/capture.js': 'capture.js', '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
-const INTERNAL_TITLE = { together: '화면 참여', capture: '캡처 편집', settings: '설정', history: '보관함', bookmarks: '보관함', library: '보관함', newtab: '새 탭', tasks: '작업 관리자', tools: '도구함', inspect: 'fDevelop 검사' };
+const INTERNAL = { together: 'together.html', capture: 'capture.html', settings: 'settings.html', history: 'library.html', bookmarks: 'library.html', library: 'library.html', fdevelop: 'fdevelop.html', newtab: 'newtab.html', tasks: 'tasks.html', tools: 'tools.html', inspect: 'inspect.html', extensions: 'extensions.html', safe: 'safe.html' };
+const INTERNAL_ASSETS = { '/ext-ui.js': 'ext-ui.js', '/safe-ui.js': 'safe-ui.js', '/theme-flight.jpg': 'theme-flight.jpg', '/theme-blue.jpg': 'theme-blue.jpg', '/theme-hill.jpg': 'theme-hill.jpg', '/theme-alpine.jpg': 'theme-alpine.jpg', '/theme-dunes.jpg': 'theme-dunes.jpg', '/theme-cove.jpg': 'theme-cove.jpg', '/fdevelop-pro.js': 'fdevelop-pro.js', '/boost-ui.js': 'boost-ui.js', '/boost.css': 'boost.css', '/libclips.js': 'libclips.js', '/inspect.js': 'inspect.js', '/inspect.css': 'inspect.css', '/fdevelop.js': 'fdevelop.js', '/fdevelop.css': 'fdevelop.css', '/fdevelop-logo.png': 'fdevelop-logo.png', '/fdevelop-icon.png': 'fdevelop-icon.png', '/together.js': 'together.js', '/capture.js': 'capture.js', '/internal.css': 'internal.css', '/internal.js': 'internal.js', '/finder-icon.png': 'finder-icon.png' };
+const INTERNAL_TITLE = { together: '화면 참여', capture: '캡처 편집', settings: '설정', history: '보관함', bookmarks: '보관함', library: '보관함', newtab: '새 탭', tasks: '작업 관리자', tools: '도구함', inspect: 'fDevelop 검사', extensions: '확장 프로그램', safe: 'Save Computer 베타' };
 function serveInternal(req) {
   let u; try { u = new URL(req.url); } catch (e) { return new Response('', { status: 400 }); }
   if ((u.hostname === 'newtab' || u.hostname === 'fdevelop') && /^\/fdbg\/[0-9a-f]{16}\.(png|jpg|webp)$/.test(u.pathname)) {   // fDevelop 홈 배경 사진
@@ -654,7 +657,7 @@ function openDefaultAppsSettings() {
 // 안쪽 화면에서 오는 요청만 받는다 (보낸 곳이 finder:// 의 맨 바깥 화면인지 확인)
 function intFrom(e) {
   const f = e.senderFrame;
-  if (!f || f.parent || !/^finder:\/\/(settings|history|bookmarks|library|newtab|tasks|tools|capture|fdevelop|inspect)\//i.test(f.url || '')) return null;
+  if (!f || f.parent || !/^finder:\/\/(settings|history|bookmarks|library|newtab|tasks|tools|capture|fdevelop|inspect|extensions|safe)\//i.test(f.url || '')) return null;
   const T = tabByWc(e.sender); return T || { W: [...wins.values()][0], t: null };
 }
 function intHandle(ch, fn) { ipcMain.handle('fi:' + ch, async (e, ...a) => { const T = intFrom(e); if (!T) throw new Error('denied'); return fn(T, ...a); }); }
@@ -1344,6 +1347,7 @@ intHandle('fdev-local-set', (T, x) => {
   return JSON.parse(JSON.stringify(L));
 });
 
+let LDOCK = null;
 const TOUR_V = '0.6'; let tourShown = false;
 function createWindow(opts = {}) {
   const incognito = !!opts.incognito;
@@ -1391,6 +1395,7 @@ function createWindow(opts = {}) {
     const want = new Set(vs.map(t => t.view));
     for (const v of [...W.shown]) if (!want.has(v)) { try { win.contentView.removeChildView(v); } catch (e) {} W.shown.delete(v); }
     for (const t of vs) if (!W.shown.has(t.view)) { win.contentView.addChildView(t.view, 0); W.shown.add(t.view); }   // 웹 페이지는 맨 아래, 겉 화면(ui)은 맨 위
+    if (LDOCK) LDOCK.layout(W);
     TABKIT.bars(W, vs.length > 1 ? { n: vs.length, L, y: TOP, w: cw, h } : null);
     if (vs.length > 1) { const rc = TABKIT.rects(W, vs.length, L, TOP, cw, h); vs.forEach((t, k) => t.view.setBounds(rc[k])); }
     else if (vs[0]) vs[0].view.setBounds({ x: L, y: TOP, width: cw, height: h });
@@ -1412,7 +1417,7 @@ function createWindow(opts = {}) {
   win.on('closed', () => {
     if (TG.host && TG.host.t && TG.host.t.W === W) tgEnd('closed');
     for (const t of W.tabs.values()) { try { t.view.webContents.close(); } catch (e) {} }
-    if (W.side) { try { W.side.view.webContents.close(); } catch (e) {} }
+    for (const x of new Set([W.side, W.sideOwn, W.ext])) if (x) { try { x.view.webContents.close(); } catch (e) {} }
     try { if (W.vt && !W.vt.webContents.isDestroyed()) W.vt.webContents.close(); } catch (e) {}
     try { if (!ui.webContents.isDestroyed()) ui.webContents.close(); } catch (e) {}   // 겉 화면도 같이 정리 (창만 닫히고 남아 있지 않게)
     wins.delete(WID);
@@ -1463,6 +1468,7 @@ function setupSession(ses, part) {
   const persistent = /^persist:/.test(part || PARTITION);
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     if (CONV.isHost(wc)) return cb(permission === 'display-capture' || permission === 'media');   // 스마트 컨버전 숨은 화면: 화면 보내기만
+    if (permission === 'clipboard-sanitized-write' && wc) setTimeout(() => SAFE.page(wc), 250);
     if (PERM_OK.has(permission)) return cb(true);
     if (!PERM_ASK[permission]) return cb(false);
     let origin = '';
@@ -1511,9 +1517,14 @@ function setupSession(ses, part) {
       if (state === 'completed') markFromWeb(d.path, d.url, wc);
       d.state = state; d.received = item.getReceivedBytes(); d.paused = false; DL_LIVE.delete(id);
       dlSave(); dlBroadcast();
-      if (W) send(W, 'toast', state === 'completed' ? '다운로드 완료: ' + d.name : state === 'cancelled' ? '다운로드를 취소했어요: ' + d.name : '다운로드하지 못했어요: ' + d.name);
       d.speed = 0;
-      if (state === 'completed' && DB.settings.dlNotify && !d.incog) dlNotify(d); try { BOOST.dlDone(d, state); } catch (e) {}
+      const say = m => { if (W && !W.win.isDestroyed()) send(W, 'toast', m); };
+      if (state !== 'completed') { say(state === 'cancelled' ? '다운로드를 취소했어요: ' + d.name : '다운로드하지 못했어요: ' + d.name); return; }
+      SAFE.guard(d).catch(e => { errLog('safe', e); return { state: 'off' }; }).then(v => {   // Save Computer: 확인이 끝난 뒤에 알리고 연다
+        say(v.state === 'danger' ? '위험한 파일이라 잠갔어요: ' + d.name : SAFE.locked(d) ? '확실하지 않은 파일이라 잠가 뒀어요: ' + d.name : '다운로드 완료: ' + d.name);
+        if (SAFE.locked(d) || v.state === 'danger') return;
+        if (DB.settings.dlNotify && !d.incog) dlNotify(d); try { BOOST.dlDone(d, state); } catch (e) {}
+      });
     });
     dlBroadcast();
     if (W) send(W, 'dl-open');
@@ -1554,6 +1565,7 @@ function makeView(t) {
   });
   view.setBackgroundColor('#ffffff');
   t.view = view;
+  EXT.watch(t);
   const wc = view.webContents;
   // 웹 페이지가 '창 끌기 영역(-webkit-app-region: drag)'을 써도 Finder 창 끌기로 바뀌어 클릭이 먹히지 않는 일이 없게 막는다
   wc.on('dom-ready', () => { if (t.rec) { try { wc.send('mc:rec', true); } catch (e) {} } });
@@ -1794,7 +1806,7 @@ function winTitle(X) { const a = X.tabs.get(X.active); return (a && a.title ? a.
 const isIdleInternal = u => /^finder:\/\/(newtab|library|settings|tools|tasks|history|bookmarks)\//i.test(u || '');
 function canSleep(W, t) {
   if (!t || t.lazy || !(isWeb(t.url) || isIdleInternal(t.url)) || t.loading || W.active === t.id || W.shown.has(t.view)) return false;
-  if (inSplit(W, t.id)) return false;
+  if (EXT.busy(t) || inSplit(W, t.id)) return false;
   try { const wc = t.view.webContents; if (wc.isCurrentlyAudible() || wc.isDevToolsOpened()) return false; } catch (e) { return false; }
   return true;
 }
@@ -2674,6 +2686,7 @@ async function runMacro(id, W0) {
   RUNNING.add(id);
   const t = newTab(W, m.start, true); t.macro = m.name;
   const wc = t.view.webContents;
+  EXT.activated(W);
   const waitLoad = ms => new Promise(res => { let d = false; const f = () => { if (d) return; d = true; clearTimeout(to); wc.removeListener('did-stop-loading', f); setTimeout(res, 600); }; const to = setTimeout(f, ms); wc.on('did-stop-loading', f); });
   send(W, 'toast', `"${m.name}" 실행 중… (${m.steps.length}단계)`);
   let err = '', i = 0;
@@ -2768,6 +2781,7 @@ function bridgeWc(allowHidden) {
 function idleBridge() { clearTimeout(PJ.idleT); PJ.idleT = setTimeout(() => { if (PJ.view && !PJ.wait.size && !PJ.keep) { try { PJ.view.webContents.close(); } catch (e) {} PJ.view = null; } }, 60000); }
 function flushJobs() { for (const [id, j] of PJ.wait) if (!j.sent) { if (j.wc && j.wc.isDestroyed()) { PJ.wait.delete(id); clearTimeout(j.to); j.res({ ok: false, msg: 'Paticle 연결이 끊겼어요.' }); continue; } const w = j.wc || bridgeWc(false); if (!w) { if (j.wc) continue; return; } j.sent = true; try { w.send('fs:job', id, j.type, j.payload); } catch (e) {} } }
 function paticleJob(type, payload, opts = {}) {
+  items.push(...EXT.contextItems(W, t, p));
   if (!PJ_TYPES.has(type)) return Promise.resolve({ ok: false, msg: 'unknown' });
   return new Promise(res => {
     const id = ++PJ.seq;
@@ -4429,6 +4443,8 @@ ipcMain.on('finder:menu', (e, pos) => {
     { label: '화면 분할', submenu: splitMenu(W) },
     { label: '사이드바', accelerator: 'CmdOrCtrl+Shift+B', enabled: !W.incognito, click: () => (W.side && W.side.open ? closeSide(W) : openSide(W, 'home')) },
     { label: '세로 탭', type: 'checkbox', checked: !!DB.settings.vtabs, click: () => { DB.settings.vtabs = !DB.settings.vtabs; DB.setT = Date.now(); saveDB(); vtApplyAll(); } },
+    { label: 'Save Computer 베타 (받은 파일 지키기)', click: () => openInternal(W, 'safe') },
+    { label: '확장 프로그램', enabled: !W.incognito, click: () => openInternal(W, 'extensions') },
     { label: '스페이스', enabled: !W.incognito, submenu: spaceItems(W, null) },
     { type: 'separator' },
     { label: '도구', submenu: [
@@ -4480,6 +4496,7 @@ ipcMain.on('finder:site-clear', async (e, origin) => {
 });
 ipcMain.on('finder:open-internal', (e, name) => { const W = winOf(e); if (!W) return; if (/^(history|bookmarks|readlist|highlights|downloads|clips)$/.test(name)) openInternal(W, 'library', name); else if (/^(settings|library|tasks|tools)$/.test(name)) openInternal(W, name); });
 ipcMain.on('finder:reader', e => { const W = winOf(e); if (W) toggleReader(W, W.tabs.get(W.active)); });
+ipcMain.on('finder:ext-menu', (e, pos) => { const W = winOf(e); if (W) EXT.menu(W, pos); });
 ipcMain.on('finder:side', (e, pos) => { const W = winOf(e); if (W) sideMenu(W, pos); });
 // 주소창 오른쪽 클릭 메뉴
 // Electron 45 에서는 clipboard.readText() 가 Promise 를 돌려준다 (예전 버전은 문자열). 둘 다 받도록 기다린다
@@ -4604,12 +4621,16 @@ ipcMain.handle('fst:install', async (e, pack, meta) => {
   } finally { fstBusy = false; }
 });
 /* ---------------- 0.7 기존 기능 강화 (boost.js): 고른 글 번역 · 탭 화면 녹화 · 단위 변환 · 보관함 검색과 태그 · 비밀번호 도구 · 다운로드 후 할 일 · 매크로 반복 ---------------- */
+const SAFE = require('./safe.js').create({ db: () => DB, saveDB, dlSave, dlBroadcast, uniquePath, send, wins, dialog, shell, clipboard, execFile, errLog, intHandle });   // Save Computer
+SAFE.page = (wc, picked) => { const T = tabByWc(wc); if (T && isWeb(T.t.url)) SAFE.clip(T.W, new URL(T.t.url).hostname, picked).catch(e => errLog('safe clip', e)); };
+ipcMain.on('sc:copy', (e, picked) => setTimeout(() => SAFE.page(e.sender, String(picked || '').slice(0, 20000)), 60));
+const EXT = require('./ext.js').create({ app, session, ipcMain, BrowserWindow, WebContentsView, Notification: electronMod.Notification, Menu, PARTITION, wins, db: () => DB, saveDB, isWeb, newTab, loadUrl, closeTab, activateTab, sendTabs, send, tabByWcId, groupNew, packGroup, cleanGroups, groupRemove, openInternal, intHandle, errLog });   // 확장 프로그램 (클로드, 챗지피티, 파티클 탭)
 const BOOST = require('./boost.js')({ intHandle, isWeb, send, wins, db: () => DB, trTranslate, trReady: () => DB.settings.trMode !== 'local' || (trHasEngine() && trHasModel()), trToggle, newTab, runMacro, closeTab, dlDir, pwDec, siteKey, openLibrary: W => openInternal(W, 'library', 'search') });
 { const at = COMMANDS.findIndex(c => c[0] === 'capture-view'); COMMANDS.splice(at < 0 ? COMMANDS.length : at, 0, ...BOOST.COMMANDS); }
 if (process.env.PATICLE_FINDER_TEST === '1') global.__BOOST = BOOST;
 if (process.env.PATICLE_FINDER_TEST === '1') global.__PLUSTEST = () => ({ PLUS, openInternal, wins, DB, syncMerge, syncPayload, syncFix });   // 자동 시험에서만
 /* 0.7 Aurora 2: 미디어 허브 · 스마트 탭 정리 · 페이지 클립 · 화면 분할 경계 끌기 (본체는 tabkit.js) */
-const CONV = require('./conv.js')({ db: () => DB, saveDB, intHandle, wins, send, newTab, PARTITION, PATICLE, uniquePath, dlDir, markFromWeb, dlSave, dlBroadcast, errLog });
+const CONV = require('./conv.js')({ guard: d => SAFE.guard(d), db: () => DB, saveDB, intHandle, wins, send, newTab, PARTITION, PATICLE, uniquePath, dlDir, markFromWeb, dlSave, dlBroadcast, errLog });
 const TABKIT = require('./tabkit.js')({ wins, db: () => DB, saveDB, intHandle, isWeb, send, sendTabs, activateTab, newTab, toDrawer, closeDuplicates, groupNew, splitRects, runMedia, MEDIA_JS, mediaAct, PCHAT, openInternal });
 const PLUS = require('./plus.js')({ intHandle, isWeb, send, wins, db: () => DB, saveDB, syncNow, syncSoon, syncFix, paticleJob, newTab, openInternal, readabilitySrc, readerPage, READER_PREFIX, errFile: ERR_FILE, partition: PARTITION, keepBridge: on => { PJ.keep = !!on; if (on && !PJ.view) bridgeWc(true); if (!on) idleBridge(); } });   // 0.8: 기기로 보내기 · 이어 보기 · 오프라인 · AI 요약 기록
 function devkitOpen(W, t) {
@@ -4641,6 +4662,8 @@ app.whenReady().then(() => {
     else createWindow({ url });
   }
   // 무거운 준비(광고 차단 엔진 불러오기)는 첫 창을 띄운 다음에
+  setTimeout(() => SAFE.start(), 1500);
+  setTimeout(() => EXT.start(session.fromPartition(PARTITION)).catch(e => errLog('ext', e)), 0);
   setTimeout(loadAdblock, 50);
 });
 // 다른 프로그램에서 링크나 .html 파일을 Finder 로 열 때 넘어오는 주소
@@ -4675,3 +4698,5 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('preload-error', (_ev, p, err) => errLog('preload ' + path.basename(p || ''), err));
   wc.on('will-attach-webview', ev => ev.preventDefault());   // <webview> 태그는 쓰지 않는다
 });
+/* 리노드 '화면 제어하기' 칸의 진짜 사이트. 본체는 live-dock.js */
+LDOCK = require('./live-dock.js')({ ipcMain, WebContentsView, session, PARTITION, setupSession, tabByWc, origin: fstOrigin, visible: (W, t) => visibleTabs(W).includes(t) });

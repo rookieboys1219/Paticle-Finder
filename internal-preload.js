@@ -4,7 +4,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 if (location.protocol === 'finder:') {
-  const CH = ['plus-live', 'plus-sync-log', 'plus-err-send', 'plus-inbox', 'plus-inbox-open', 'plus-inbox-del', 'plus-cont', 'plus-cont-open', 'plus-cont-hide', 'plus-off-list', 'plus-off-open', 'plus-off-all', 'plus-ai', 'plus-ai-del', 'plus-ai-copy', 'conv-state', 'conv-set', 'conv-open', 'errlog', 'sync-what', 'sync-device', 'remote-tabs', 'fdev-share-url', 'bst-tags-set', 'bst-lib-search', 'bst-open', 'bst-pw-gen', 'bst-pw-breach', 'bst-macros', 'bst-macro', 'bst-state', 'bst-set', 'clips', 'clip-del', 'clip-open', 'clip-copy', 'clip-send', 'fdev-focus', 'nt-todo', 'nt-todo-set', 'fdev-local-count', 'fdev-local-preview', 'fdev-local-pick', 'fdev-local-export', 'fdev-local-import', 'fdev-local', 'fdev-local-set', 'fdev-hist', 'fdev-space', 'fdev-check', 'fdev-home', 'fdev-bg-pick', 'fdev-open', 'fdev-state', 'fdev-save', 'fdev-activate', 'fdev-del', 'fdev-preview', 'fdev-export', 'fdev-import', 'lib-readlist', 'lib-hl', 'lib-hl-del', 'lib-dl', 'lib-dl-act', 'tr-state', 'tr-model-get', 'tr-model-del', 'tr-never-del', 'tr-auto', 'tg-role', 'tg-join', 'tg-leave', 'tg-signal', 'tg-input', 'tg-files', 'tg-peer-down', 'b3-state', 'space-add', 'space-set', 'space-del', 'space-open', 'focus-set', 'focus-start', 'focus-stop', 'dark-set', 'dark-site', 'wp-del', 'wp-add', 'app-open', 'app-remove', 'app-rename', 'cap-get', 'cap-save', 'cap-copy', 'state', 'set', 'pick-dl-dir', 'ad-on', 'ad-allow-remove', 'ad-refresh', 'clear-data', 'default-browser', 'check-update',
+  const CH = ['ext-list', 'ext-install', 'ext-toggle', 'ext-remove', 'safe-state', 'safe-on', 'safe-act', 'plus-live', 'plus-sync-log', 'plus-err-send', 'plus-inbox', 'plus-inbox-open', 'plus-inbox-del', 'plus-cont', 'plus-cont-open', 'plus-cont-hide', 'plus-off-list', 'plus-off-open', 'plus-off-all', 'plus-ai', 'plus-ai-del', 'plus-ai-copy', 'conv-state', 'conv-set', 'conv-open', 'errlog', 'sync-what', 'sync-device', 'remote-tabs', 'fdev-share-url', 'bst-tags-set', 'bst-lib-search', 'bst-open', 'bst-pw-gen', 'bst-pw-breach', 'bst-macros', 'bst-macro', 'bst-state', 'bst-set', 'clips', 'clip-del', 'clip-open', 'clip-copy', 'clip-send', 'fdev-focus', 'nt-todo', 'nt-todo-set', 'fdev-local-count', 'fdev-local-preview', 'fdev-local-pick', 'fdev-local-export', 'fdev-local-import', 'fdev-local', 'fdev-local-set', 'fdev-hist', 'fdev-space', 'fdev-check', 'fdev-home', 'fdev-bg-pick', 'fdev-open', 'fdev-state', 'fdev-save', 'fdev-activate', 'fdev-del', 'fdev-preview', 'fdev-export', 'fdev-import', 'lib-readlist', 'lib-hl', 'lib-hl-del', 'lib-dl', 'lib-dl-act', 'tr-state', 'tr-model-get', 'tr-model-del', 'tr-never-del', 'tr-auto', 'tg-role', 'tg-join', 'tg-leave', 'tg-signal', 'tg-input', 'tg-files', 'tg-peer-down', 'b3-state', 'space-add', 'space-set', 'space-del', 'space-open', 'focus-set', 'focus-start', 'focus-stop', 'dark-set', 'dark-site', 'wp-del', 'wp-add', 'app-open', 'app-remove', 'app-rename', 'cap-get', 'cap-save', 'cap-copy', 'state', 'set', 'pick-dl-dir', 'ad-on', 'ad-allow-remove', 'ad-refresh', 'clear-data', 'default-browser', 'check-update',
     'history', 'history-delete', 'history-clear', 'bookmarks', 'bookmark-save', 'bookmark-delete', 'bookmark-move', 'open',
     'newtab', 'nt-hide', 'go', 'perms', 'perm-set', 'perm-reset', 'passwords', 'secret-state', 'secret-pw', 'pw-reveal', 'pw-delete', 'pw-never-remove', 'sync-state', 'sync-set', 'sync-now', 'theme', 'drawer', 'drawer-open', 'drawer-remove', 'drawer-clear', 'privacy', 'privacy-reset', 'nt-state', 'nt-set', 'nt-pick-bg', 'nt-pin-add', 'nt-pin-remove', 'nt-city', 'nt-weather', 'tasks', 'task-act', 'tools', 'watch-set', 'watch-del', 'watch-now', 'macro-run', 'macro-set', 'macro-del', 'session-open', 'session-del', 'session-save', 'readlist', 'rl-open', 'rl-mark', 'rl-remove',
     'dk-target', 'dk-device', 'dk-a11y', 'dk-flash', 'dk-design', 'dk-perf', 'dk-net', 'dk-measure', 'dk-grid'];
@@ -21,6 +21,9 @@ if (location.protocol === 'finder:') {
     onTheme: fn => { if (typeof fn === 'function') ipcRenderer.on('fi-ev:theme', (_e, d) => fn(d)); },
   });
 }
+
+/* Save Computer: 사이트가 복사 내용을 몰래 바꾸는지 메인이 본다. 고른 글은 견주기만 하고 저장하지 않는다 */
+if (/^https?:$/.test(location.protocol)) window.addEventListener('copy', () => { let s = ''; try { s = String(getSelection()); } catch (e) {} ipcRenderer.send('sc:copy', s.slice(0, 20000)); }, true);
 
 /* ---------------- 스마트 컨버전 호스트 (Finder 가 숨겨 띄운 paticle.com/convert.html?host=pc 에서만) ----------------
  * 메인 프로세스가 '이 화면이 바로 그 숨은 화면인지' 대답해 줘야 열린다. 일반 탭에서 같은 주소를 열어도 아무것도 나오지 않는다. */
@@ -293,5 +296,13 @@ if (window === window.top && (location.origin === 'https://paticle.com' || /^htt
     list: () => ipcRenderer.invoke('fst:list'),
     get: id => ipcRenderer.invoke('fst:get', String(id || '')),
     install: (pack, meta) => ipcRenderer.invoke('fst:install', plainS(pack), { author: String((meta && meta.author) || '').slice(0, 40) }),
+  });
+}
+/* 리노드 '화면 제어하기' 칸: 번호, 주소, 자리만 넘긴다. 메인이 부른 화면과 주소를 다시 확인한다. */
+if (window === window.top && (location.origin === 'https://paticle.com' || /^http:\/\/127\.0\.0\.1:\d+$/.test(location.origin)) && /^\/(?:apps\/aiser(?:-tools)?\/?|)$/.test(location.pathname)) {
+  contextBridge.exposeInMainWorld('PaticleFinderLive', {
+    show: (id, url, r) => ipcRenderer.invoke('lvd:show', String(id), String(url), { x: +(r && r.x), y: +(r && r.y), width: +(r && r.width), height: +(r && r.height) }),
+    act: (id, what) => ipcRenderer.invoke('lvd:act', String(id), String(what)),
+    hide: all => ipcRenderer.invoke('lvd:hide', all === true),
   });
 }

@@ -1,0 +1,50 @@
+{
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArOWaJ16enCIG4treI1vRigIaWK8k/0Jpr8e2QwdhzPd5i41fgBL/MNal9zmWn5ih/83z3pORuRYddiivX5qT5vxcHivk/MS4I8HlVjDSCBDL4Jf7lx51JrmbSo7VUg1iKivXl56yFo1r8r/C1M905UcNBF4Euigi4RLZniGrK4SAcdEH4a3Rmx1iBn6TP/AP94M//vKx4yXdP1PgIRnYs8/e8GCzxu0MCRCqRvsUoEPW2uI/me9A5BqroVUfK/D442RzWnE4afrReaWh2Z7C4S1hlf/4KG+45LhoeAN1zQEhjDQUJR9ItTAJgDYG0yG8WDS6nTfdtFZjDt65JObtJQIDAQAB",
+  "manifest_version": 3,
+  "name": "파티클 탭",
+  "description": "paticle.com 탭 안에서 다른 사이트를 원래 모습 그대로 열고, 로그인도 이어서 써요.",
+  "version": "1.1.2",
+  "minimum_chrome_version": "128",
+  "incognito": "not_allowed",
+  "icons": {
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "파티클 탭"
+  },
+  "permissions": [
+    "declarativeNetRequestWithHostAccess",
+    "cookies",
+    "webRequest",
+    "webNavigation",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://paticle.com/*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "open",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  }
+}
