@@ -302,6 +302,8 @@ if (window === window.top && (location.origin === 'https://paticle.com' || /^htt
 if (window === window.top && (location.origin === 'https://paticle.com' || /^http:\/\/127\.0\.0\.1:\d+$/.test(location.origin)) && /^\/(?:apps\/aiser(?:-tools)?\/?|)$/.test(location.pathname)) {
   contextBridge.exposeInMainWorld('PaticleFinderLive', {
     show: (id, url, r) => ipcRenderer.invoke('lvd:show', String(id), String(url), { x: +(r && r.x), y: +(r && r.y), width: +(r && r.width), height: +(r && r.height) }),
+    peek: (id, url, r) => ipcRenderer.invoke('lvd:show', String(id), String(url), { x: +(r && r.x), y: +(r && r.y), width: +(r && r.width), height: +(r && r.height), full: +(r && r.full) }, true),
+    open: (id, url) => ipcRenderer.invoke('lvd:open', String(id), String(url)),
     act: (id, what) => ipcRenderer.invoke('lvd:act', String(id), String(what)),
     hide: all => ipcRenderer.invoke('lvd:hide', all === true),
   });
